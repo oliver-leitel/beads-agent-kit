@@ -5,96 +5,144 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bonleiste</title>
 <style>
+  /* Küchen-Look: Bons aus Papier an einer Stahlleiste, Farben aus dem Gemüsefach */
   :root {
-    --bg: #f6f7f9; --panel: #ffffff; --line: #e3e6eb; --text: #1d2330; --muted: #677086;
-    --doing: #2f6fdf; --ready: #1f9d63; --blocked: #c9502c; --done: #8a93a6; --later: #9a7b2f;
-    --p0: #c62828; --p1: #e0701b; --p2: #4f6bd8; --p3: #7a8396; --p4: #a3aabb;
-    --shadow: 0 1px 2px rgba(20, 30, 50, .06);
+    --bg: #f3ecdf; --panel: #fbf7ef; --rail-bg: #ebe2d1; --line: #ddd0ba; --text: #2a1f2d; --muted: #6f6370;
+    --paper: #fffdf8; --paper-line: #e6dcc8; --ink: #2a1f2d;
+    --steel-1: #c9ccd1; --steel-2: #8e939b;
+    --head: #2a1f2d; --on-head: #faf6ee; --on-head-soft: #cdbfca;
+    --doing: #b93c25; --ready: #b88a12; --blocked: #6c3f7a; --done: #3e6f47; --later: #3f7d99;
+    --p0: #b93c25; --p1: #d9682b; --p2: #b88a12; --p3: #8b8290; --p4: #ada5b0;
+    --serif: "Domine", Georgia, "Times New Roman", serif;
+    --mono: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #12151b; --panel: #1b1f27; --line: #2b313d; --text: #e5e8ee; --muted: #949db0;
-      --doing: #6a9cff; --ready: #4cc48a; --blocked: #ef7d5a; --done: #7d8699; --later: #d2b25b;
-      --p2: #7d95f0; --shadow: none;
+      --bg: #1e1621; --panel: #2a1f2d; --rail-bg: #241a27; --line: #3d2f41; --text: #eadfe7; --muted: #b3a5b0;
+      --paper: #f4eee2; --paper-line: #d9cdb7;
+      --steel-1: #9aa0a8; --steel-2: #5d626a;
+      --head: #140e16; --ready: #e2b23c; --blocked: #b48ac2; --done: #6fae7a; --later: #79b6d0;
+      --doing: #ec6a4f;
     }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", "Nunito Sans", sans-serif;
          background: var(--bg); color: var(--text); }
-  header { position: sticky; top: 0; z-index: 2; background: var(--bg);
-           border-bottom: 1px solid var(--line); padding: 12px 20px;
-           display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
-  h1 { font-size: 17px; margin: 0; font-weight: 650; }
-  .meta { color: var(--muted); font-size: 12px; }
+  svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2;
+          stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
+
+  header { position: sticky; top: 0; z-index: 2; background: var(--head); color: var(--on-head);
+           padding: 12px 20px 14px; display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center;
+           box-shadow: inset 0 -4px 0 var(--doing); }
+  h1 { font: 700 20px/1 var(--serif); margin: 0; display: flex; align-items: center; gap: 8px; }
+  h1 svg.i { width: 24px; height: 24px; color: var(--on-head); }
+  h1 small { font: 400 12px/1 system-ui, sans-serif; color: var(--on-head-soft); letter-spacing: .04em; }
+  .meta { color: var(--on-head-soft); font-size: 12px; width: 100%; }
   .totals { display: flex; gap: 8px; flex-wrap: wrap; }
-  .chip { border: 1px solid var(--line); background: var(--panel); border-radius: 999px;
-          padding: 2px 10px; font-size: 12px; }
-  .chip b { font-variant-numeric: tabular-nums; }
-  .chip.doing b { color: var(--doing); } .chip.ready b { color: var(--ready); }
-  .chip.blocked b { color: var(--blocked); } .chip.done b { color: var(--done); }
-  .tools { margin-left: auto; display: flex; gap: 8px; align-items: center; }
-  input[type=search], select { background: var(--panel); color: var(--text);
-    border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; }
+  .chip { display: inline-flex; gap: 6px; align-items: center; border-radius: 999px; padding: 3px 11px 3px 8px;
+          font-size: 12px; background: rgba(255, 255, 255, .08); color: var(--on-head); }
+  .chip b { font-variant-numeric: tabular-nums; font-size: 13px; }
+  .chip svg.i { width: 14px; height: 14px; color: var(--c); }
+  .chip.doing { --c: #f08a74; } .chip.ready { --c: #e9c25a; }
+  .chip.blocked { --c: #c9a4d6; } .chip.done { --c: #8fc79a; }
+  .tools { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  input[type=search], select { background: rgba(255, 255, 255, .1); color: var(--on-head);
+    border: 1px solid rgba(255, 255, 255, .18); border-radius: 8px; padding: 5px 9px; font: inherit; }
+  select option { color: #2a1f2d; background: #fffdf8; }
+  input[type=search]::placeholder { color: var(--on-head-soft); }
   input[type=search] { width: 220px; }
-  main { padding: 16px 20px 40px; display: grid; gap: 18px; }
-  section.repo { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-                 box-shadow: var(--shadow); padding: 14px 16px; }
-  .repo-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
-  .repo-head h2 { font-size: 15px; margin: 0; }
-  .badge { font-size: 11px; border-radius: 4px; padding: 1px 6px; border: 1px solid var(--line);
-           color: var(--muted); }
-  .error { color: var(--blocked); font-size: 13px; }
-  .epics { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-           gap: 8px; margin-bottom: 12px; }
-  .epic { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
-  .epic:hover, .card:hover { border-color: var(--muted); }
-  .epic .t { font-weight: 600; font-size: 13px; }
-  .bar { height: 6px; background: var(--line); border-radius: 3px; margin-top: 6px; overflow: hidden; }
-  .bar > i { display: block; height: 100%; background: var(--ready); }
-  .epic .n { color: var(--muted); font-size: 12px; margin-top: 3px; }
-  .cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+
+  main { padding: 18px 20px 48px; display: grid; gap: 22px; }
+  section.repo { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px 18px; }
+  .repo-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+  .repo-head h2 { font: 700 17px/1.2 var(--serif); margin: 0; }
+  .badge { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; border-radius: 4px;
+           padding: 1px 7px; background: var(--doing); color: #fff; }
+  .error { color: var(--doing); font-size: 13px; }
+
+  /* Gerichte (Epics) als Speisekarten-Zeilen */
+  .epics { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .epic { border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; cursor: pointer; background: var(--bg); }
+  .epic:hover { border-color: var(--muted); }
+  .epic .t { font: 700 14px/1.3 var(--serif); }
+  .bar { height: 8px; background: var(--line); border-radius: 4px; margin-top: 7px; overflow: hidden; }
+  .bar > i { display: block; height: 100%; border-radius: 4px;
+             background: repeating-linear-gradient(-45deg, var(--done) 0 6px, color-mix(in srgb, var(--done) 80%, #fff) 6px 12px); }
+  .epic .n { color: var(--muted); font-size: 12px; margin-top: 4px; }
+
+  /* Spalten mit Bonleiste aus Stahl */
+  .cols { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
   @media (max-width: 900px) { .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 560px) { .cols { grid-template-columns: 1fr; } input[type=search] { width: 150px; } }
-  .col h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; margin: 0 0 6px;
-            color: var(--muted); display: flex; gap: 6px; align-items: center; }
-  .col h3::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+  .col { background: var(--rail-bg); border-radius: 10px; padding: 10px 10px 14px; }
+  .col h3 { font: 700 13px/1 var(--serif); margin: 0 0 8px; color: var(--c);
+            display: flex; gap: 7px; align-items: center; }
+  .col h3 svg.i { width: 18px; height: 18px; }
+  .col h3 .cnt { margin-left: auto; font: 700 11px/1 system-ui, sans-serif; color: var(--muted);
+                 background: var(--panel); border-radius: 999px; padding: 3px 8px; }
   .col.doing { --c: var(--doing); } .col.ready { --c: var(--ready); }
   .col.blocked { --c: var(--blocked); } .col.done { --c: var(--done); }
-  .list { display: grid; gap: 6px; align-content: start; min-height: 28px; }
-  .card { border: 1px solid var(--line); border-left: 3px solid var(--c, var(--line));
-          border-radius: 6px; padding: 6px 8px; cursor: pointer; background: var(--panel); }
-  .col.done .card { opacity: .75; padding: 4px 8px; }
-  .col.done .card .t { font-size: 12px; }
+  .list { display: grid; gap: 12px; align-content: start; min-height: 36px; padding-top: 14px; position: relative; }
+  .list::before { content: ""; position: absolute; left: -4px; right: -4px; top: 0; height: 7px; border-radius: 4px;
+                  background: linear-gradient(var(--steel-1), var(--steel-2)); box-shadow: 0 1px 1px rgba(0,0,0,.18); }
+
+  /* Der Bon: Papier, Klammer oben, Abrisskante unten */
+  .card { position: relative; background: var(--paper); color: var(--ink); cursor: pointer;
+          padding: 9px 10px 14px; border-top: 4px solid var(--c);
+          -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 6px) no-repeat,
+                        conic-gradient(from 135deg at top, #000 90deg, #0000 0) bottom / 10px 6px repeat-x;
+                  mask: linear-gradient(#000 0 0) top / 100% calc(100% - 6px) no-repeat,
+                        conic-gradient(from 135deg at top, #000 90deg, #0000 0) bottom / 10px 6px repeat-x;
+          filter: drop-shadow(0 1px 1px rgba(40, 20, 30, .12));
+          transform: rotate(var(--tilt, 0deg)); transition: transform .15s ease; }
+  .card:nth-child(3n+1) { --tilt: -.5deg; } .card:nth-child(3n+2) { --tilt: .4deg; }
+  .card:hover { --tilt: 0deg; transform: translateY(-1px); }
+  .card::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 9px;
+                 border-bottom: 1px dashed var(--paper-line); }
+  @media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+  .card .t { font-size: 13px; line-height: 1.35; }
+  .col.done .card { padding: 6px 10px 12px; }
+  .col.done .card .t { font-size: 12px; color: #5d5360; }
+  .col.done .card .t::before { content: "✓ "; color: var(--done); font-weight: 700; }
+  .col.blocked .card { background-image: repeating-linear-gradient(-45deg, transparent 0 10px, rgba(108, 63, 122, .05) 10px 20px); }
   .parent { white-space: nowrap; }
-  .card .t { font-size: 13px; }
   .card .m { display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
-             color: var(--muted); font-size: 11px; margin-top: 3px; }
-  .id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
-  .prio { font-weight: 700; font-size: 10px; border-radius: 3px; padding: 0 4px; color: #fff; }
-  .p0 { background: var(--p0); } .p1 { background: var(--p1); } .p2 { background: var(--p2); }
-  .p3 { background: var(--p3); } .p4 { background: var(--p4); }
-  .empty { color: var(--muted); font-size: 12px; font-style: italic; }
-  .later { color: var(--muted); font-size: 12px; margin-top: 8px; }
-  dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
-           color: var(--text); width: min(760px, 94vw); max-height: 86vh; padding: 0; }
-  dialog::backdrop { background: rgba(0, 0, 0, .35); }
-  .dlg { padding: 16px 20px 20px; overflow: auto; max-height: 86vh; }
-  .dlg h2 { margin: 4px 0 8px; font-size: 17px; }
-  .dlg h4 { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; color: var(--muted); }
-  .dlg pre { white-space: pre-wrap; font: 13px/1.5 inherit; margin: 0; font-family: inherit; }
-  .dlg .close { float: right; background: none; border: 1px solid var(--line); color: var(--text);
-                border-radius: 6px; padding: 2px 10px; cursor: pointer; }
+             color: #6f6370; font-size: 11px; margin-top: 5px; }
+  .id { font-family: var(--mono); font-size: 11px; }
+  .prio { display: inline-flex; align-items: center; gap: 1px; font: 700 10px/1 var(--mono);
+          border: 1.5px solid currentColor; border-radius: 3px; padding: 1px 4px; transform: rotate(-3deg); }
+  .prio svg { width: 9px; height: 11px; fill: currentColor; stroke: none; }
+  .p0 { color: var(--p0); } .p1 { color: var(--p1); } .p2 { color: var(--p2); }
+  .p3 { color: var(--p3); } .p4 { color: var(--p4); }
+  .empty { color: var(--muted); font-size: 12px; font-style: italic; text-align: center; padding: 6px 0; }
+  .later { display: inline-flex; gap: 6px; align-items: center; color: var(--later); font-size: 12px;
+           margin-top: 12px; font-weight: 600; }
+
+  /* Detailansicht: ein großer Bon */
+  dialog { border: none; border-top: 6px solid var(--doing); border-radius: 4px; background: var(--paper);
+           color: var(--ink); width: min(760px, 94vw); max-height: 86vh; padding: 0;
+           box-shadow: 0 20px 60px rgba(20, 10, 20, .35); }
+  dialog::backdrop { background: rgba(30, 18, 32, .5); }
+  .dlg { padding: 18px 24px 24px; overflow: auto; max-height: 86vh; }
+  .dlg h2 { margin: 6px 0 10px; font: 700 20px/1.3 var(--serif); }
+  .dlg h4 { margin: 18px 0 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #8a4a3a;
+            border-bottom: 1px dashed var(--paper-line); padding-bottom: 4px; }
+  .dlg pre { white-space: pre-wrap; font: 13px/1.55 inherit; margin: 0; font-family: inherit; }
+  .dlg .close { float: right; background: none; border: 1px solid var(--paper-line); color: var(--ink);
+                border-radius: 6px; padding: 3px 12px; cursor: pointer; font: inherit; }
+  .dlg .close:hover { border-color: #6f6370; }
   .hint { color: var(--muted); font-size: 12px; }
-  .ref { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
-         border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; color: var(--text);
-         text-decoration: none; }
-  a.ref:hover { border-color: var(--muted); }
-  .dlg a { color: var(--doing); }
+  .dlg .hint { color: #6f6370; }
+  .ref { font-family: var(--mono); font-size: 11px; border: 1px solid var(--paper-line); border-radius: 3px;
+         padding: 0 4px; color: inherit; text-decoration: none; background: rgba(42, 31, 45, .04); }
+  .epic .ref { border-color: var(--line); }
+  a.ref:hover { border-color: #6f6370; }
+  .dlg a { color: #b93c25; }
 </style>
 </head>
 <body>
 <header>
-  <h1>Bonleiste</h1>
+  <h1 id="logo">Bonleiste <small>ratatouille</small></h1>
   <div class="totals" id="totals"></div>
   <div class="tools">
     <select id="view" aria-label="Ansicht">
@@ -114,6 +162,36 @@
 const EMBEDDED = /*__DATA__*/null;
 const COLS = [["doing", "Am Herd"], ["ready", "Bereit"], ["blocked", "Wartet"], ["done", "Serviert"]];
 let data = null;
+const ICONS = {
+  // Kochmütze, Flamme, dampfende Schüssel, Sanduhr, Servierglocke, Schneeflocke
+  logo: "M7 14a4 4 0 1 1 1.6-7.7A4 4 0 0 1 15.4 6.3 4 4 0 1 1 17 14v6H7zM7 17h10",
+  doing: "M12 3c.5 3 4 4.6 4 9a4 4 0 0 1-8 0c0-1.8.8-3 1.8-4 .3 1.6 1 2.5 2 2.8-.6-2.6-.5-5.4.2-7.8z",
+  ready: "M3 11h18a9 9 0 0 1-18 0zM9 7.5c0-1.2 1.2-1.3 1.2-2.5M13.5 7.5c0-1.2 1.2-1.3 1.2-2.5",
+  blocked: "M6 3h12M6 21h12M8 3c0 6 8 5 8 9s-8 3-8 9M16 3c0 6-8 5-8 9s8 3 8 9",
+  done: "M3 18h18M5 18a7 7 0 0 1 14 0M12 11V9M10 9h4",
+  later: "M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5 12 6l2.5-1.5M9.5 19.5 12 18l2.5 1.5",
+};
+const CHILI = "M7.5 1.5c-.3 1 .1 1.6.6 1.9C9.6 4.3 9.6 7 8.3 9.6 7 12.2 4.3 14 1.5 14.5 3 13 4.3 10.6 4.6 8c.3-2.6 1-4.2 2.5-4.6-.2-.8 0-1.6.4-1.9z";
+const SVGNS = "http://www.w3.org/2000/svg";
+function icon(name) {
+  const s = document.createElementNS(SVGNS, "svg");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("class", "i"); s.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS(SVGNS, "path"); p.setAttribute("d", ICONS[name]);
+  s.append(p);
+  return s;
+}
+function prioEl(p) {
+  // Schärfe: P0 drei Chilis, P1 zwei, P2 eine
+  const e = el("span", "prio p" + p, "P" + p);
+  e.title = "Priorität P" + p;
+  for (let k = 0; k < 3 - p; k++) {
+    const s = document.createElementNS(SVGNS, "svg");
+    s.setAttribute("viewBox", "0 0 10 16"); s.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(SVGNS, "path"); path.setAttribute("d", CHILI);
+    s.append(path); e.append(s);
+  }
+  return e;
+}
 const $ = (id) => document.getElementById(id);
 
 function el(tag, cls, text) {
@@ -170,7 +248,7 @@ function card(i, titles) {
   const c = el("div", "card");
   c.append(el("div", "t", i.title));
   const m = el("div", "m");
-  m.append(el("span", "prio p" + i.priority, "P" + i.priority), el("span", "id", i.id));
+  m.append(prioEl(i.priority), el("span", "id", i.id));
   if (i.ref) m.append(refEl(i));
   if (i.type !== "task") m.append(el("span", null, i.type));
   if (i.parent && titles[i.parent] && i.column !== "done") m.append(el("span", "parent", "↑ " + short(titles[i.parent])));
@@ -248,7 +326,9 @@ function render() {
                                        : (a.priority - b.priority) || (b.updated > a.updated ? 1 : -1));
       totals[key] += items.length;
       const col = el("div", "col " + key);
-      col.append(el("h3", null, `${label} (${items.length})`));
+      const h = el("h3");
+      h.append(icon(key), document.createTextNode(label), el("span", "cnt", String(items.length)));
+      col.append(h);
       const list = el("div", "list");
       if (!items.length) list.append(el("div", "empty", "–"));
       const max = key === "done" ? (vf.done ? 60 : 12) : key === "ready" ? vf.ready : 60;
@@ -260,14 +340,14 @@ function render() {
     }
     s.append(cols);
     const later = r.issues.filter((i) => i.column === "later").length;
-    if (later) s.append(el("div", "later", `Im Kühlhaus (zurückgestellt): ${later}`));
+    if (later) { const k = el("div", "later"); k.append(icon("later"), document.createTextNode(`Im Kühlhaus (zurückgestellt): ${later}`)); s.append(k); }
     main.append(s);
   }
   const t = $("totals");
   t.replaceChildren();
   for (const [key, label] of COLS) {
     const c = el("span", "chip " + key);
-    c.append(el("b", null, String(totals[key])), document.createTextNode(" " + label));
+    c.append(icon(key), el("b", null, String(totals[key])), document.createTextNode(label));
     t.append(c);
   }
   $("meta").textContent = `Stand ${data.generated} · Serviert = ` + (vf.label || `letzte ${data.done_days} Tage`);
@@ -297,6 +377,7 @@ async function load() {
   }
 }
 
+$("logo").prepend(icon("logo"));
 $("q").addEventListener("input", render);
 $("repoFilter").addEventListener("change", render);
 $("view").value = localStorage.getItem("bonleiste-view") || "all";
