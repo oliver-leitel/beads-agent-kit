@@ -1,0 +1,111 @@
+---
+name: beads-workflow
+description: Personal task tracking with beads (bd) for coding agents. Use when the user wants to plan or break down work, asks "what's next" / "was steht an", wants to pick up a task, or says "save context", "Kontext sichern", "handoff", "wrap up" or "pause". Also use at the start of a session in a repo that contains a .beads/ directory, and before ending a session in which code changed.
+---
+
+# Beads workflow
+
+`bd` (beads) is the user's personal issue tracker. It lives in the repository
+(`.beads/`, often in stealth mode, i.e. local only and never committed). Use it as
+the single source of truth for what is planned, in progress, decided and next.
+Do not keep separate TODO lists in markdown files or in chat.
+
+Check that it is available first: `bd status`. If the repo has no `.beads/`,
+ask the user whether to run `bd init --stealth` (personal, not committed) before
+creating anything.
+
+## Rules
+
+- Never commit or push `.beads/` unless the user explicitly says so.
+- Never put secrets, tokens, customer data or personal data into beads.
+- Write titles and descriptions so that a fresh agent with no chat history can
+  continue: what, why, where in the code, how to verify.
+- Prefer `--append-notes` over `--notes` (the latter replaces existing notes).
+- Keep the user informed: after creating or closing beads, list the IDs and titles.
+
+## Flow 1: Plan and break down work
+
+Use when the user describes a feature, bug or larger change.
+
+1. Clarify the goal and the acceptance criteria in one or two questions if they
+   are genuinely unclear; otherwise proceed.
+2. For anything bigger than about an hour, create an epic and child tasks:
+   ```bash
+   bd create -t epic -p 2 "Short goal" -d "Context, why, constraints"
+   bd create -t task -p 2 --parent <epic-id> "Step title" \
+     -d "What to change, where (files/modules), approach" \
+     --acceptance "- Tests for X pass
+   - Behaviour Y verified manually"
+   ```
+3. Express order with dependencies (the first issue depends on the second):
+   `bd dep add <later-id> <earlier-id>`
+4. Show the result with `bd children <epic-id>` (or `bd show <epic-id>`) and
+   `bd ready`.
+
+Good slices are independently testable and mergeable. Note open questions as
+their own task (`-t spike` or `-t decision`) instead of guessing.
+
+## Flow 2: Pick up and work on the next task
+
+1. `bd ready` lists unblocked work; choose the highest priority one, or the one
+   the user names. Read it fully: `bd show <id>`.
+2. Claim it: `bd update <id> --claim`.
+3. Work on it. When you discover unrelated work or a bug on the way, do not
+   switch tasks: capture it and continue.
+   ```bash
+   bd create -t bug -p 2 "Found: ..." -d "Where, how to reproduce" --deps discovered-from:<id>
+   ```
+4. Record decisions as you make them (short, with the reason):
+   `bd update <id> --append-notes "Decision: use X instead of Y because Z"`
+5. Before closing: run the project's tests/linters, check the acceptance criteria.
+6. Close with a one-line summary: `bd close <id> -r "What was done, how verified"`.
+7. Run `bd ready` and tell the user what is next.
+
+## Flow 3: Save context (handoff)
+
+Use when the user says "save context", "Kontext sichern", "handoff", "pause" or
+"wrap up", when the conversation gets long, or before the session ends with
+unfinished work. The goal: a new session (or another agent, or the user next
+week) can continue without this chat.
+
+1. Find or create the bead for the current work (`bd list --status in_progress`;
+   if none fits, create one with the goal of this session).
+2. Append a structured handoff from this conversation:
+   ```bash
+   bd update <id> --append-notes "Handoff $(date +%F):
+   Goal: ...
+   State: done ... / in progress ... / not started ...
+   Changed: files, branch name, last commit (git status / git log -1 --oneline)
+   Decisions: ... (why)
+   Next steps: 1. ... 2. ...
+   Open questions: ...
+   How to verify: commands/tests"
+   ```
+3. Create beads for concrete follow-ups that are not part of this bead.
+4. Store durable, cross-task knowledge (not task state) as memories:
+   `bd remember "Integration tests need the VPN and TEST_DB_URL set"`
+   Check existing ones first with `bd memories <keyword>` to avoid duplicates.
+5. Report to the user: which bead holds the handoff, the next step, and
+   uncommitted git changes if any.
+
+## Starting a session
+
+In a repo with `.beads/`: run `bd ready` and `bd list --status in_progress`.
+If something is in progress, read its notes (`bd show <id>`) and continue from
+the latest handoff; mention it to the user in one or two lines. Consult
+`bd memories` when a topic comes up that may have known pitfalls.
+
+## Quick reference
+
+| Purpose | Command |
+|---|---|
+| What can I work on | `bd ready` |
+| Details | `bd show <id>` |
+| Search | `bd search <text>`, `bd list --status open` |
+| Quick capture | `bd q "Title"` |
+| Claim | `bd update <id> --claim` |
+| Notes | `bd update <id> --append-notes "..."` |
+| Dependency | `bd dep add <later> <earlier>` |
+| Close | `bd close <id> -r "..."` |
+| Memory | `bd remember "..."`, `bd memories [kw]`, `bd forget <key>` |
+| Full workflow help | `bd prime` |
