@@ -1,0 +1,7 @@
+# Repositories with beads (bd), read by the beads-workflow skill.
+# One path per line, ~ allowed, # starts a comment.
+# The 'planning:' line names the central repo for work spanning several repos.
+
+planning: ~/arbeit
+# ~/repos/billing-service
+# ~/repos/web-frontend

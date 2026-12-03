@@ -12,7 +12,8 @@ Inhalt:
 
 - `skills/beads-workflow/SKILL.md`: der Skill mit drei Abläufen
   (planen und zerlegen, nächste Aufgabe bearbeiten, Kontext sichern)
-- `install.sh`: installiert den Skill als persönlichen Skill
+- `install.sh`: installiert den Skill als persönlichen Skill und legt die Repo-Liste an
+- `repos.example`: Vorlage für die Repo-Liste (mehrere Repos, zentrales Planungs-Repo)
 
 ## Einrichtung auf einem neuen Rechner
 
@@ -43,6 +44,8 @@ Inhalt:
 
 - "Plane das Feature X und zerlege es in Aufgaben."
 - "Was steht an?" bzw. "Nimm dir die nächste Aufgabe."
+- "Überblick" – was steht in allen Repos an?
+- "Plane das Release 2.4 über billing und web." (übergreifend)
 - "Kontext sichern" (vor Feierabend, bei langen Sessions, vor einem Themenwechsel)
 - In einer neuen Session: "Wo waren wir?" – der Agent liest den letzten Handoff.
 
@@ -56,13 +59,41 @@ bd q "Idee: ..."         # schnell etwas festhalten
 bd memories              # gespeicherte Erkenntnisse
 ```
 
-## Ebenen
+## Ebenen und mehrere Repos
 
-- **Pro Repo (empfohlen):** `bd init --stealth` im jeweiligen Repo; der Agent findet
+Eine Beads-Datenbank gehört zu einem dauerhaften Ort, nicht zu einer Aufgabe:
+jedes Code-Repo (z. B. ein Microservice) hat seine eigene, die Aufgaben darin
+sind die einzelnen Beads.
+
+- **Pro Code-Repo:** `bd init --stealth` im jeweiligen Repo; der Agent findet
   `.beads/` automatisch, `bd ready` zeigt nur die Aufgaben dieses Projekts.
-- **Übergreifend (optional):** ein eigenes Verzeichnis, z. B. `~/arbeit`, mit
-  `git init && bd init` für Themen über mehrere Repos, Meeting-Folgen, Lernthemen.
-  Von überall erreichbar mit `bd -C ~/arbeit ...`.
+- **Zentrales Planungs-Repo** für alles Übergreifende (Release über mehrere
+  Services, Meeting-Folgen, Reviews, Lernthemen):
+  ```bash
+  mkdir -p ~/arbeit && cd ~/arbeit && git init -q && bd init --stealth -p arbeit
+  ```
+- **Repo-Liste** `~/.config/beads-agent-kit/repos` (legt `install.sh` als Vorlage an):
+  ```
+  planning: ~/arbeit
+  ~/repos/billing-service
+  ~/repos/web-frontend
+  ```
+  Damit kennt der Agent alle Repos und erreicht sie mit `bd -C <pfad> ...`.
+
+Was der Skill damit macht:
+
+- "Überblick" bzw. "Was steht überall an?": geht alle Repos durch und fasst
+  zusammen, was in Arbeit, startbar und blockiert ist.
+- Übergreifende Aufgabe: Sammel-Bead im Planungs-Repo, konkrete Teilaufgaben in
+  den Code-Repos, gegenseitig per ID verlinkt; vor dem Abschluss prüft der Agent
+  alle Teile.
+
+Hinweis: Abhängigkeiten zwischen Repos (`bd dep add` mit fremder ID) löst `bd`
+nicht auf, und die eingebaute Mehr-Repo-Funktion (`bd repo add`) übernimmt im
+Stealth-Modus keine Aufgaben. Deshalb arbeitet der Skill mit Verweisen und `bd -C`.
+
+Falls `bd` warnt, dass `beads.role` nicht gesetzt ist (kommt v. a. bei `bd -C` aus einem
+anderen Verzeichnis): einmal `git config --global beads.role maintainer`.
 
 ## Hinweise für den Arbeitsrechner
 

@@ -24,6 +24,15 @@ else
   echo "bd: not found - install beads first (see README)" >&2
 fi
 
+cfg="$HOME/.config/beads-agent-kit/repos"
+if [ "$check" = 1 ]; then
+  [ -f "$cfg" ] && echo "repo list: $cfg ($(grep -cvE '^\s*(#|$)' "$cfg") entries)" || echo "repo list: missing ($cfg)"
+elif [ ! -f "$cfg" ]; then
+  mkdir -p "$(dirname "$cfg")"
+  cp "$here/repos.example" "$cfg"
+  echo "created repo list template: $cfg (edit it)"
+fi
+
 for t in "${targets[@]}"; do
   dest="$t/beads-workflow"
   if [ "$check" = 1 ]; then

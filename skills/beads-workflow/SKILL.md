@@ -1,6 +1,6 @@
 ---
 name: beads-workflow
-description: Personal task tracking with beads (bd) for coding agents. Use when the user wants to plan or break down work, asks "what's next" / "was steht an", wants to pick up a task, or says "save context", "Kontext sichern", "handoff", "wrap up" or "pause". Also use at the start of a session in a repo that contains a .beads/ directory, and before ending a session in which code changed.
+description: Personal task tracking with beads (bd) for coding agents, across one or several repositories. Use when the user wants to plan or break down work, asks "what's next" / "was steht an" / "Überblick", wants to pick up a task, plans work spanning several repos, or says "save context", "Kontext sichern", "handoff", "wrap up" or "pause". Also use at the start of a session in a repo that contains a .beads/ directory, and before ending a session in which code changed.
 ---
 
 # Beads workflow
@@ -88,6 +88,51 @@ week) can continue without this chat.
 5. Report to the user: which bead holds the handoff, the next step, and
    uncommitted git changes if any.
 
+## Several repositories
+
+Each code repository has its own beads database (`.beads/` in that repo). Work
+that spans repositories lives in a central planning repo (e.g. `~/arbeit`).
+The user lists all repos in `~/.config/beads-agent-kit/repos`: one path per
+line, `#` starts a comment, `~` is allowed. The line starting with `planning:`
+names the central planning repo. Example:
+
+```
+planning: ~/arbeit
+~/repos/billing-service
+~/repos/web-frontend
+```
+
+Every bd command can target another repo with `-C`, wherever you are:
+`bd -C ~/repos/billing-service ready`. The ID prefix tells you which repo an
+issue belongs to (e.g. `billing-…`, `arbeit-…`); learn the mapping from
+`bd -C <repo> list` once per session. Cross-repo dependencies (`bd dep add`
+with an ID from another repo) are NOT resolved by bd; track them in text instead.
+
+### Flow 4: Overview ("what's up everywhere", "Überblick")
+
+1. Read the repo list. For each repo that exists and has `.beads/`, run
+   `bd -C <repo> ready` and `bd -C <repo> list --status in_progress`.
+   Skip missing paths and say so.
+2. Summarise per repo: in progress (with last handoff date from the notes),
+   ready by priority, and anything blocked. Then recommend what to do next.
+
+### Cross-repo work
+
+1. Create the umbrella issue in the planning repo:
+   `bd -C <planning> create -t epic "Release 2.4" -d "Goal, scope, deadline"`
+2. Create the concrete tasks in the code repos where the code lives, and mention
+   the umbrella ID in their description ("Part of arbeit-abc").
+3. Record the links in the umbrella issue:
+   `bd -C <planning> update <umbrella> --append-notes "Parts: billing-x1, web-y2 (blocking), web-y3"`
+4. When asked about the status, or before closing the umbrella, check every
+   linked ID with `bd -C <repo> show <id>` and report what is still open.
+   Close the umbrella only when all parts are closed.
+5. Work that does not belong to any code repo (meeting follow-ups, reviews to
+   do, learning topics) goes straight into the planning repo.
+
+If the repo list is missing and the user asks for cross-repo work or an
+overview, offer to create it from the repos they name.
+
 ## Starting a session
 
 In a repo with `.beads/`: run `bd ready` and `bd list --status in_progress`.
@@ -108,4 +153,5 @@ the latest handoff; mention it to the user in one or two lines. Consult
 | Dependency | `bd dep add <later> <earlier>` |
 | Close | `bd close <id> -r "..."` |
 | Memory | `bd remember "..."`, `bd memories [kw]`, `bd forget <key>` |
+| Other repo | `bd -C <path> <command>` |
 | Full workflow help | `bd prime` |
