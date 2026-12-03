@@ -1,14 +1,17 @@
-"""Shared helpers for beads-board and werkstatt (Python 3.8+, stdlib only)."""
+"""Shared helpers for kueche and bonleiste (Python 3.8+, stdlib only)."""
 import datetime as dt
 import json
 import os
 import subprocess
 from pathlib import Path
 
-CONFIG_DIR = Path(os.environ.get("BEADS_KIT_CONFIG", Path.home() / ".config" / "beads-agent-kit"))
+CONFIG_DIR = Path(os.environ.get("RATATOUILLE_CONFIG", Path.home() / ".config" / "ratatouille"))
+LEGACY_CONFIG_DIR = Path.home() / ".config" / "beads-agent-kit"
+STATE_DIR = Path(os.environ.get("RATATOUILLE_STATE", Path.home() / ".local" / "state" / "ratatouille"))
 REPOS_FILE = CONFIG_DIR / "repos"
 SETTINGS_FILE = CONFIG_DIR / "config"
-DOD_DIR = CONFIG_DIR / "dod"
+STANDARD_DIR = CONFIG_DIR / "hausstandard"
+ROLES = ("kuechenchef", "koch", "abschmecker")
 
 
 def read_repos(cli_repos=()):
@@ -104,10 +107,10 @@ def find_issue(issue_id, repos=None):
     return None, None
 
 
-def dod_for(repo):
-    """Definition of Done text for a repo: dod/<repo-name>.md, else dod/default.md."""
+def standard_for(repo):
+    """Hausstandard (Definition of Done) for a repo: <repo-name>.md, else default.md."""
     for name in (Path(repo).name + ".md", "default.md"):
-        f = DOD_DIR / name
+        f = STANDARD_DIR / name
         if f.exists():
             return f, f.read_text()
     return None, ""

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Beads-Board</title>
+<title>Bonleiste</title>
 <style>
   :root {
     --bg: #f6f7f9; --panel: #ffffff; --line: #e3e6eb; --text: #1d2330; --muted: #677086;
@@ -94,7 +94,7 @@
 </head>
 <body>
 <header>
-  <h1>Beads-Board</h1>
+  <h1>Bonleiste</h1>
   <div class="totals" id="totals"></div>
   <div class="tools">
     <select id="view" aria-label="Ansicht">
@@ -112,7 +112,7 @@
 
 <script>
 const EMBEDDED = /*__DATA__*/null;
-const COLS = [["doing", "In Arbeit"], ["ready", "Startbar"], ["blocked", "Blockiert"], ["done", "Erledigt"]];
+const COLS = [["doing", "Am Herd"], ["ready", "Bereit"], ["blocked", "Wartet"], ["done", "Serviert"]];
 let data = null;
 const $ = (id) => document.getElementById(id);
 
@@ -191,12 +191,12 @@ function show(i, titles) {
   if (i.labels && i.labels.length) meta.push("Labels: " + i.labels.join(", "));
   if (i.parent) meta.push("Teil von " + i.parent + (titles[i.parent] ? " – " + titles[i.parent] : ""));
   if (i.deps.length) meta.push("Hängt ab von: " + i.deps.join(", "));
-  if (i.assignee) meta.push("Bearbeitet von: " + i.assignee);
+  if (i.assignee) meta.push("Am Herd: " + i.assignee);
   if (i.updated) meta.push("Geändert " + ago(i.updated));
   if (i.kids_total) meta.push(`Teilaufgaben: ${i.kids_done}/${i.kids_total} erledigt`);
   meta.forEach((t) => b.append(el("div", "hint", t)));
   for (const [label, text] of [["Beschreibung", i.description], ["Akzeptanzkriterien", i.acceptance],
-                               ["Notizen / Handoff", i.notes], ["Abschluss", i.close_reason]]) {
+                               ["Notizen / Übergabe", i.notes], ["Abschluss", i.close_reason]]) {
     if (!text) continue;
     b.append(el("h4", null, label), el("pre", null, text));
   }
@@ -260,7 +260,7 @@ function render() {
     }
     s.append(cols);
     const later = r.issues.filter((i) => i.column === "later").length;
-    if (later) s.append(el("div", "later", `Zurückgestellt: ${later}`));
+    if (later) s.append(el("div", "later", `Im Kühlhaus (zurückgestellt): ${later}`));
     main.append(s);
   }
   const t = $("totals");
@@ -270,7 +270,7 @@ function render() {
     c.append(el("b", null, String(totals[key])), document.createTextNode(" " + label));
     t.append(c);
   }
-  $("meta").textContent = `Stand ${data.generated} · Erledigt = ` + (vf.label || `letzte ${data.done_days} Tage`);
+  $("meta").textContent = `Stand ${data.generated} · Serviert = ` + (vf.label || `letzte ${data.done_days} Tage`);
 }
 
 function fillRepoFilter() {
@@ -293,14 +293,14 @@ async function load() {
     fillRepoFilter();
     render();
   } catch (e) {
-    $("meta").textContent = "Aktualisierung fehlgeschlagen – läuft beads-board noch?";
+    $("meta").textContent = "Aktualisierung fehlgeschlagen – läuft bonleiste noch?";
   }
 }
 
 $("q").addEventListener("input", render);
 $("repoFilter").addEventListener("change", render);
-$("view").value = localStorage.getItem("beads-board-view") || "all";
-$("view").addEventListener("change", () => { localStorage.setItem("beads-board-view", $("view").value); render(); });
+$("view").value = localStorage.getItem("bonleiste-view") || "all";
+$("view").addEventListener("change", () => { localStorage.setItem("bonleiste-view", $("view").value); render(); });
 if (EMBEDDED) {
   data = EMBEDDED;
   fillRepoFilter();

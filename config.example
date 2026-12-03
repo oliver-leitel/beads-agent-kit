@@ -1,19 +1,34 @@
-# beads-agent-kit settings: key=value, lines starting with # are comments.
+# ratatouille settings: key=value, lines starting with # are comments.
 # After changing models run install.sh again (it regenerates the agents).
 
-# Models per Werkstatt role for GitHub Copilot, written exactly as in the model
-# picker, e.g. "Claude Sonnet 4.5 (copilot)". Empty = the model currently chosen.
-# Rule of thumb: Meister and Prüfer strong, Geselle fast/cheap.
-model.meister=
-model.geselle=
-model.pruefer=
+# Models per role for GitHub Copilot, written exactly as the CLI/model picker
+# shows them (Copilot CLI: /model). Empty = the model currently chosen.
+# Rule of thumb: Küchenchef and Abschmecker strong, Koch fast/cheap.
+model.kuechenchef=
+model.koch=
+model.abschmecker=
 
 # Models for Claude Code agents: opus, sonnet, haiku or inherit. Empty = inherit.
-claude.model.meister=
-claude.model.geselle=
-claude.model.pruefer=
+claude.model.kuechenchef=
+claude.model.koch=
+claude.model.abschmecker=
 
-# Link pattern for ticket references ({ref} is replaced), e.g.
+# Who cooks for 'kueche kochen' / 'kueche abschmecken': copilot or claude.
+# Empty = copilot if installed, otherwise claude.
+runner=
+# Run the cook in a tmux session 'kueche' (watch with: tmux attach -t kueche).
+tmux=ja
+# Hard limit per run in minutes.
+timeout_min=90
+# Tool permissions for headless runs (defaults shown; deny always wins):
+# copilot.allow.koch=write, shell
+# copilot.deny.koch=shell(git push), shell(gh)
+# copilot.allow.abschmecker=shell
+# copilot.deny.abschmecker=write, shell(git push), shell(git commit), shell(gh)
+# claude.allow.koch=Bash Read Edit Write Grep Glob
+# claude.deny.koch=Bash(git push:*) Bash(gh:*)
+
+# Link pattern for ticket keys ({ref} is replaced), e.g.
 # ticket_url=https://jira.example.com/browse/{ref}
 # ticket_url=https://github.com/org/repo/issues/{ref}
 ticket_url=

@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""beads-board: local overview of all beads repositories in the browser.
+"""bonleiste: local overview of all beads repositories in the browser (ratatouille).
 
-  beads-board                 serve on http://127.0.0.1:8787 (refreshes itself)
-  beads-board --port 9000     other port
-  beads-board --html out.html write a static snapshot and exit
-  beads-board --repo PATH     use these repos instead of the repo list (repeatable)
+  bonleiste                 serve on http://127.0.0.1:8787 (refreshes itself)
+  bonleiste --port 9000     other port
+  bonleiste --html out.html write a static snapshot and exit
+  bonleiste --repo PATH     use these repos instead of the repo list (repeatable)
 
-Reads ~/.config/beads-agent-kit/repos (same file as the beads-workflow skill) and
-ticket_url from ~/.config/beads-agent-kit/config for ticket links.
+Reads ~/.config/ratatouille/repos and ticket_url from ~/.config/ratatouille/config.
 Needs only Python 3.8+ and bd. Listens on 127.0.0.1 only; read-only.
 """
 import argparse
@@ -97,9 +96,9 @@ class Data:
 
 
 def page(data=None):
-    html = (Path(__file__).resolve().parent / "board.html")
+    html = (Path(__file__).resolve().parent / "bonleiste.html")
     if not html.exists():  # installed copy: html sits next to the script
-        sys.exit(f"board.html not found next to {__file__}")
+        sys.exit(f"bonleiste.html not found next to {__file__}")
     text = html.read_text(encoding="utf-8")
     embedded = "null" if data is None else json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
     return text.replace("/*__DATA__*/null", embedded)
@@ -127,7 +126,7 @@ def serve(data, port, open_browser):
 
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
     url = f"http://127.0.0.1:{port}/"
-    print(f"beads-board: {url}  ({len(data.repos)} Repos, Strg+C beendet)")
+    print(f"bonleiste: {url}  ({len(data.repos)} Repos, Strg+C beendet)")
     if open_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:

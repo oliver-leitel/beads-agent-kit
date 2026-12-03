@@ -1,9 +1,9 @@
 ---
-name: beads-workflow
-description: Personal task tracking with beads (bd) for coding agents, across one or several repositories. Use when the user wants to plan or break down work, asks "what's next" / "was steht an" / "Überblick", wants to pick up a task, plans work spanning several repos, asks for a standup or weekly review, wants a PR description from a task, or says "save context", "Kontext sichern", "handoff", "wrap up" or "pause". Also use at the start of a session in a repo that contains a .beads/ directory, and before ending a session in which code changed.
+name: kueche
+description: Personal task tracking with beads (bd) for coding agents, across one or several repositories. Use when the user wants to plan or break down work, asks "what's next" / "was steht an" / "Überblick", wants to pick up a task, plans work spanning several repos, asks for a standup/briefing or weekly review, wants a PR description from a task, or says "save context", "Kontext sichern", "handoff", "wrap up" or "pause". Also use at the start of a session in a repo that contains a .beads/ directory, and before ending a session in which code changed.
 ---
 
-# Beads workflow
+# Kitchen workflow with beads (ratatouille)
 
 `bd` (beads) is the user's personal issue tracker. It lives in the repository
 (`.beads/`, often in stealth mode, i.e. local only and never committed). Use it as
@@ -26,9 +26,12 @@ creating anything.
   `--external-ref ABC-123` (on `bd create` or `bd update`). The ticket system
   stays the team's source of truth; beads are the personal breakdown below it.
 
-The kit also installs `werkstatt` (helpers below) and three agents: **meister**
-(plans, orchestrates, keeps a log), **geselle** (implements one bead) and
-**pruefer** (reviews). Without them, this skill alone covers the same flows.
+The kit (ratatouille) also installs the `kueche` command (helpers below) and
+three agents: **kuechenchef** (plans with the user, orchestrates, keeps the
+Schichtbuch), **koch** (cooks one bead) and **abschmecker** (reviews). Kitchen
+words used with the user: bon = bead, Gericht = epic, Bonleiste = board,
+Schichtbuch = running log, Kochbuch = `bd remember`, Hausstandard = Definition
+of Done. Without the agents, this skill alone covers the same flows.
 
 ## Flow 1: Plan and break down work
 
@@ -66,7 +69,7 @@ their own task (`-t spike` or `-t decision`) instead of guessing.
    ```
 4. Record decisions as you make them (short, with the reason):
    `bd update <id> --append-notes "Decision: use X instead of Y because Z"`
-5. Before closing: run the Definition of Done (`werkstatt dod` prints the
+5. Before closing: run the Hausstandard / Definition of Done (`kueche hausstandard` prints the
    checklist for the current repo; otherwise the project's tests/linters) and
    check every acceptance criterion.
 6. Close with a one-line summary: `bd close <id> -r "What was done, how verified"`.
@@ -103,26 +106,29 @@ Save context proactively as well: after a bead is finished, after a decision,
 and before switching topics, append a short dated checkpoint (3 to 6 lines) to
 the bead you are working on. Do not wait for the user to ask.
 
-## Standup, weekly review, PR text
+## Briefing, weekly review, PR text, cooking
 
-- "Standup", "Daily", "was habe ich gestern gemacht": run `werkstatt standup`
+- "Standup", "Briefing", "Daily", "was habe ich gestern gemacht": run `kueche briefing`
   (closed since the last working day, in progress, blockers, across all repos)
   and turn it into two or three sentences if the user wants prose.
-- "Wochenrückblick", weekly report: `werkstatt woche` (optionally `--seit YYYY-MM-DD`).
-- PR description: `werkstatt pr <id>` (epic or bead: goal, changes from the
+- "Wochenrückblick", weekly report: `kueche woche` (optionally `--seit YYYY-MM-DD`).
+- PR description: `kueche anrichten <id>` (epic or bead: goal, changes from the
   children, acceptance criteria, ticket link). Show it; do not open the PR
   yourself unless asked.
-- Quick capture from anywhere: `werkstatt todo "Text" [--ticket ABC-1] [-p 1]`
+- Quick capture from anywhere: `kueche bon "Text" [--ticket ABC-1] [-p 1]`
   goes into the planning repo (or `-r <repo>`).
+- Let a fresh agent implement or review one bead headless (one at a time):
+  `kueche kochen <id>` / `kueche abschmecken <id>`, then `kueche warten` until
+  it reports "Fertig"; read the bead afterwards. Normally the Küchenchef does this.
 
-If `werkstatt` is not installed, use the equivalent bd commands
+If `kueche` is not installed, use the equivalent bd commands
 (`bd list --all --closed-after <date>`, `bd list --status in_progress`, `bd blocked`).
 
 ## Several repositories
 
 Each code repository has its own beads database (`.beads/` in that repo). Work
 that spans repositories lives in a central planning repo (e.g. `~/arbeit`).
-The user lists all repos in `~/.config/beads-agent-kit/repos`: one path per
+The user lists all repos in `~/.config/ratatouille/repos`: one path per
 line, `#` starts a comment, `~` is allowed. The line starting with `planning:`
 names the central planning repo. Example:
 
@@ -162,11 +168,11 @@ with an ID from another repo) are NOT resolved by bd; track them in text instead
 
 ### Board
 
-For a visual overview the user can run `beads-board` (installed by the kit): a
+For a visual overview the user can run `bonleiste` (installed by the kit): a
 read-only local page at http://127.0.0.1:8787 with all repos of the list, epics
-with progress and columns In Arbeit / Startbar / Blockiert / Erledigt, views
+with progress and columns Am Herd / Bereit / Wartet / Serviert, views
 Alles / Heute / Diese Woche, and ticket links. Suggest it
-when the user wants to "see" the state; `beads-board --html <file>` writes a
+when the user wants to "see" the state; `bonleiste --html <file>` writes a
 snapshot. Do not start it in the background without asking.
 
 If the repo list is missing and the user asks for cross-repo work or an
@@ -194,7 +200,8 @@ the latest handoff; mention it to the user in one or two lines. Consult
 | Memory | `bd remember "..."`, `bd memories [kw]`, `bd forget <key>` |
 | Other repo | `bd -C <path> <command>` |
 | Ticket key | `bd update <id> --external-ref ABC-123` |
-| Standup / week | `werkstatt standup`, `werkstatt woche` |
-| PR text / DoD | `werkstatt pr <id>`, `werkstatt dod` |
-| Quick capture | `werkstatt todo "..."` |
+| Briefing / week | `kueche briefing`, `kueche woche` |
+| PR text / DoD | `kueche anrichten <id>`, `kueche hausstandard` |
+| Quick capture | `kueche bon "..."` |
+| Cook / review headless | `kueche kochen <id>`, `kueche abschmecken <id>`, `kueche warten` |
 | Full workflow help | `bd prime` |

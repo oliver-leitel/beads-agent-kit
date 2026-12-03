@@ -1,97 +1,138 @@
-# beads-agent-kit – die Werkstatt
+# ratatouille
 
-Persönlicher Arbeitsablauf mit Coding-Agenten (GitHub Copilot, Claude Code u. a.)
-auf Basis von [beads](https://github.com/gastownhall/beads) (`bd`): planen,
-umsetzen, prüfen und Kontext sichern, ohne dass etwas im Chat verloren geht.
-Eine schlanke Variante von Gas Town: gleiche Arbeitsweise, aber nacheinander
-statt parallel, ohne Server und Hintergrunddienste.
+*Viele kleine Zutaten, sauber geschichtet, ergeben ein Gericht.*
+
+Eine Küche für die Arbeit mit Coding-Agenten (GitHub Copilot CLI, Claude Code)
+auf Basis von [beads](https://github.com/gastownhall/beads) (`bd`). Du redest mit
+dem **Küchenchef**; er schreibt Bons, lässt einen **Koch** kochen, am Pass
+schmeckt der **Abschmecker** ab, und das **Schichtbuch** sorgt dafür, dass die
+nächste Schicht weiß, wo es weitergeht. Eine schlanke Variante von Gas Town:
+gleiche Arbeitsweise, aber immer nur ein Koch am Herd, ohne Server und
+Hintergrunddienste.
 
 ## Einrichten: vom Agenten erledigen lassen
 
-Im Chat mit einem beliebigen Agenten (Copilot, Claude Code):
+Im Chat mit einem beliebigen Agenten:
 
-> Richte mir das beads-agent-kit ein: https://github.com/oliver-leitel/beads-agent-kit
+> Richte mir ratatouille ein: https://github.com/oliver-leitel/ratatouille
 > – folge der Anleitung in SETUP.md.
 
-Der Agent prüft die Voraussetzungen, fragt nach deinen Repos, Modellen,
-Ticketsystem und Definition of Done, und richtet alles ein. Dasselbe gilt für
-Updates ("Aktualisiere das beads-agent-kit nach SETUP.md"). Von Hand:
+Der Agent prüft die Voraussetzungen und fragt nach Repos, Modellen,
+Ticketsystem und Hausstandard. Updates genauso ("Aktualisiere ratatouille nach
+SETUP.md"). Von Hand:
 
 ```bash
-git clone git@github.com:oliver-leitel/beads-agent-kit.git ~/beads-agent-kit
-~/beads-agent-kit/install.sh            # Copilot
-~/beads-agent-kit/install.sh --claude   # zusätzlich Claude Code
-werkstatt doctor                        # Stand prüfen
+git clone https://github.com/oliver-leitel/ratatouille.git ~/ratatouille
+~/ratatouille/install.sh            # Copilot
+~/ratatouille/install.sh --claude   # zusätzlich Claude Code
+kueche check                        # Stand prüfen
 ```
 
 **Upgrade ist verlustfrei:** `install.sh` überschreibt nie deine Daten
-(`.beads/` in den Repos), die Repo-Liste, die Einstellungen oder die Definition
-of Done. Erneuert werden nur Skill, Agents und Werkzeuge; Agent-Dateien, die
-nicht vom Kit stammen, werden vorher als `.bak` gesichert.
+(`.beads/` in den Repos), die Repo-Liste, die Einstellungen oder den
+Hausstandard. Eine ältere Installation (beads-agent-kit / Werkstatt) wird einmal
+übernommen: Konfiguration kopiert, alte Agents und Skill gesichert.
 
-## Die Werkstatt: drei Rollen
+## Die Brigade
 
 | Rolle | Was sie tut | Modell (Empfehlung) |
 |---|---|---|
-| **Meister** | plant mit dir im Dialog, zerlegt in Beads, gibt einzelne Aufgaben an den Gesellen, lässt prüfen, führt ein Logbuch und sichert eigenständig Kontext | stark |
-| **Geselle** | bearbeitet genau einen Bead mit frischem Kontext: Branch, Umsetzung, Definition of Done, lokaler Commit, Abschluss mit Handoff | schnell/günstig |
-| **Prüfer** | prüft Diff, Tests und Akzeptanzkriterien, ändert keinen Code, legt Nacharbeit als Beads an | stark |
+| **Küchenchef** | plant mit dir im Dialog, schreibt Bons, lässt kochen und abschmecken, führt das Schichtbuch und sichert eigenständig Kontext | stark |
+| **Koch** | kocht genau einen Bon mit frischem Kontext: Branch, Umsetzung, Hausstandard, lokaler Commit, Übergabe-Notiz | schnell/günstig |
+| **Abschmecker** | prüft am Pass Diff, Tests und Akzeptanzkriterien, ändert keinen Code, schreibt Nachwürz-Bons | stark |
 
-Immer nur ein Geselle gleichzeitig: passt zu Firmenlizenzen und hält den
-Überblick. Der Bead ist die Übergabe: Der Geselle braucht keine Chat-Historie.
+```bash
+copilot --agent kuechenchef     # Copilot CLI
+claude --agent kuechenchef      # Claude Code
+```
 
-- **Copilot:** im Agent-Auswahlmenü `meister`, `geselle` oder `pruefer` wählen.
-  Für jede Geselle-Aufgabe einen neuen Chat ("Bearbeite billing-a1b").
-- **Claude Code:** `claude --agent meister`; der Meister ruft Geselle und Prüfer
-  selbst als Subagenten auf, nacheinander.
+Du redest nur mit dem Küchenchef. Er startet den Koch mit `kueche kochen <id>`
+als eigenen, nicht-interaktiven Prozess (in einem tmux-Fenster, zuschauen mit
+`tmux attach -t kueche`), wartet auf das Ergebnis, lässt abschmecken und
+berichtet. Immer nur einer am Herd. Der Koch darf im Repo Dateien schreiben und
+die Shell benutzen; `git push` und `gh` sind gesperrt (einstellbar in der Config).
+In VS Code wählst du die Agents im Auswahlmenü und wechselst selbst.
 
-Modelle stehen in `~/.config/beads-agent-kit/config` (`model.geselle=...`, Namen
-wie im Modell-Auswahlmenü); danach `install.sh` erneut ausführen.
+Modelle stehen in `~/.config/ratatouille/config` (`model.koch=...`); danach
+`install.sh` erneut ausführen.
 
-### Kontext sichern wie bei Gas Town
+### Das Schichtbuch: Kontext sichern wie bei Gas Town
 
-Der Meister führt ein Logbuch-Bead im Planungs-Repo. Er schreibt ungefragt
-kurze Checkpoints (nach jeder erledigten oder geprüften Aufgabe, bei
-Entscheidungen, vor Themenwechseln, spätestens alle ~20 Minuten) und einen
-ausführlichen Handoff bei "Pause", "Feierabend" oder wenn der Kontext voll wird.
-In der nächsten Session liest er dort nach und sagt dir, wo ihr steht.
-Dauerhaftes Wissen landet per `bd remember` in den Memories.
+Der Küchenchef führt ein Schichtbuch (ein Bon im Planungs-Repo). Er schreibt
+ungefragt kurze Checkpoints – nach jedem gekochten oder abgeschmeckten Bon, bei
+Entscheidungen, vor Themenwechseln, spätestens alle ~20 Minuten – und eine
+ausführliche Übergabe bei "Pause" oder "Feierabend" oder wenn sein Kontext voll
+wird. Zu Schichtbeginn liest er nach und sagt dir, wo ihr steht. Dauerhaftes
+Wissen kommt ins Kochbuch (`bd remember`).
+
+## Küchenvokabular
+
+| Küche | Bedeutung |
+|---|---|
+| Bon | eine Aufgabe (ein Bead) |
+| Gericht | ein Epic (mehrere Bons) |
+| Bonleiste | das Board im Browser |
+| Schichtbuch | laufendes Protokoll und Übergabe des Küchenchefs |
+| Kochbuch | dauerhaftes Wissen (`bd remember`) |
+| Hausstandard | Definition of Done pro Repo |
+| Am Herd / Bereit / Wartet / Serviert | in Arbeit / startbar / blockiert / erledigt |
 
 ## Werkzeuge
 
 ```bash
-werkstatt standup             # Daily: erledigt seit dem letzten Arbeitstag, in Arbeit, Blocker
-werkstatt woche               # Wochenrückblick nach Repo und Epic
-werkstatt todo "Idee …"       # schnell festhalten (Planungs-Repo), --ticket ABC-1, -p 1, -r <repo>
-werkstatt pr <id>             # PR-Titel und -Beschreibung aus Bead bzw. Epic
-werkstatt dod                 # Definition of Done für das aktuelle Repo
-werkstatt doctor              # Installation und Repos prüfen
-beads-board                   # Board im Browser (http://127.0.0.1:8787)
+kueche briefing            # Daily: serviert seit dem letzten Arbeitstag, am Herd, wartet
+kueche woche               # Wochenrückblick nach Repo und Gericht
+kueche bon "Idee …"        # schnell festhalten (Planungs-Repo); --ticket ABC-1, -p 1, -r <repo>
+kueche kochen <id>         # Koch kocht einen Bon (headless), wartet bis zu 10 min
+kueche abschmecken <id>    # Abschmecker prüft einen Bon (headless, ohne Änderungen)
+kueche warten | status     # auf den laufenden Koch warten / was läuft gerade
+kueche anrichten <id>      # PR-Titel und -Beschreibung aus Bon bzw. Gericht
+kueche hausstandard        # Definition of Done für das aktuelle Repo
+kueche check               # Installation und Repos prüfen
+bonleiste                  # Board im Browser (http://127.0.0.1:8787)
 ```
 
-**Board:** je Repo die Epics mit Fortschritt und die Spalten In Arbeit,
-Startbar, Blockiert, Erledigt; Ansichten Alles / Heute / Diese Woche; Klick zeigt
-Beschreibung, Akzeptanzkriterien und Handoff; Ticket-Schlüssel als Link.
-`beads-board --html stand.html` schreibt einen Schnappschuss. Nur Python 3.8+
-und `bd`, lauscht nur auf 127.0.0.1, ändert nichts.
+**Bonleiste:** je Repo die Gerichte mit Fortschritt und die Spalten Am Herd,
+Bereit, Wartet, Serviert; Ansichten Alles / Heute / Diese Woche; Klick zeigt
+Beschreibung, Akzeptanzkriterien und Übergabe; Ticket-Schlüssel als Link.
+`bonleiste --html stand.html` schreibt einen Schnappschuss. Nur Python 3.8+ und
+`bd`, lauscht nur auf 127.0.0.1, ändert nichts.
 
-**Tickets:** Der Agent hängt den Ticket-Schlüssel an den Bead
-(`--external-ref ABC-123`); mit `ticket_url=https://jira.example.com/browse/{ref}`
-in der Config werden daraus Links. Jira bleibt die Wahrheit fürs Team, Beads
-ist deine persönliche Zerlegung darunter. Branches heißen `abc-123-kurzer-name`,
-Commits beginnen mit dem Schlüssel.
+**Tickets:** Der Ticket-Schlüssel hängt am Bon (`--external-ref ABC-123`); mit
+`ticket_url=https://jira.example.com/browse/{ref}` werden daraus Links. Jira
+bleibt die Wahrheit fürs Team, die Bons sind deine persönliche Zerlegung darunter.
+Branches heißen `abc-123-kurzer-name`, Commits beginnen mit dem Schlüssel.
 
-**Definition of Done:** `~/.config/beads-agent-kit/dod/default.md`, pro Repo
-überschreibbar mit `dod/<repo-ordnername>.md` (konkrete Test-, Lint- und
-Build-Befehle). Der Geselle arbeitet sie vor dem Abschluss ab, der Prüfer
-kontrolliert sie.
+**Hausstandard:** `~/.config/ratatouille/hausstandard/default.md`, pro Repo
+überschreibbar mit `<repo-ordnername>.md` (konkrete Test-, Lint- und
+Build-Befehle). Der Koch arbeitet ihn vor dem Abschluss ab, der Abschmecker
+kontrolliert ihn.
 
-## Ebenen und mehrere Repos
+## Was bringt das gegenüber nur beads?
+
+beads ist die Speisekammer: Datenbank und Befehle. ratatouille ist die Küche:
+die Arbeitsweise drumherum.
+
+1. **Arbeitsmethode statt Befehlsliste:** Bons so schreiben, dass ein frischer
+   Agent ohne Chat weitermachen kann; Akzeptanzkriterien; Nebenbefunde als
+   eigene Bons; Übergaben nach festem Schema.
+2. **Rollen mit eigenem Modell und frischem Kontext:** stark zum Planen und
+   Prüfen, günstig zum Kochen; spart Kontingent, hält Kontexte klein.
+3. **Kontext sichern, ohne dass man daran denken muss:** Schichtbuch,
+   Checkpoints, "wo waren wir?" zu Schichtbeginn.
+4. **Mehrere Repos, persönlich und unsichtbar:** Repo-Liste, Überblick,
+   übergreifende Gerichte; alles im Stealth-Modus, nichts landet im Team-Repo.
+5. **Alltag:** Briefing fürs Daily, Wochenrückblick, PR-Text, Ticket-Links,
+   Hausstandard, Schnellerfassung, Bonleiste.
+6. **Leitplanken:** nie pushen, keine Geheimnisse, ein Koch zur Zeit.
+7. **Einrichtung per Agent** und verlustfreie Updates.
+
+## Mehrere Repos
 
 Eine Beads-Datenbank gehört zu einem dauerhaften Ort, nicht zu einer Aufgabe:
 jedes Code-Repo hat seine eigene (`bd init --stealth`: lokal, nicht committet),
-dazu ein zentrales Planungs-Repo `~/arbeit` für Übergreifendes, Meetings,
-Reviews und Lernthemen. Die Repo-Liste `~/.config/beads-agent-kit/repos`:
+dazu ein Planungs-Repo `~/arbeit` für Übergreifendes, Meetings, Reviews und
+Lernthemen. Repo-Liste `~/.config/ratatouille/repos`:
 
 ```
 planning: ~/arbeit
@@ -99,24 +140,28 @@ planning: ~/arbeit
 ~/repos/web-frontend
 ```
 
-Übergreifende Arbeit: Sammel-Bead im Planungs-Repo, Teilaufgaben in den
-Code-Repos, gegenseitig per ID verlinkt (bd löst Abhängigkeiten zwischen Repos
-nicht auf; der Skill arbeitet deshalb mit Verweisen und `bd -C <pfad>`).
+Übergreifende Arbeit: Sammel-Gericht im Planungs-Repo, Bons in den Code-Repos,
+gegenseitig per ID verlinkt (bd löst Abhängigkeiten zwischen Repos nicht auf;
+deshalb Verweise und `bd -C <pfad>`).
 
 ## Inhalt
 
 - `SETUP.md`: Einrichtungs- und Update-Anleitung für einen Agenten
-- `skills/beads-workflow/SKILL.md`: der Skill (planen, umsetzen, Kontext sichern, mehrere Repos, Standup, PR)
-- `agents/`: Vorlagen für Meister, Geselle, Prüfer (werden pro Werkzeug gerendert)
-- `bin/`: `werkstatt`, `beads-board` (Python, nur Standardbibliothek)
-- `install.sh`, `repos.example`, `config.example`, `dod/default.md`
+- `skills/kueche/SKILL.md`: der Skill (planen, kochen, Kontext sichern, mehrere Repos, Briefing, PR)
+- `agents/`: Küchenchef, Koch, Abschmecker (werden pro Werkzeug gerendert)
+- `bin/`: `kueche`, `bonleiste` (Python, nur Standardbibliothek)
+- `install.sh`, `repos.example`, `config.example`, `hausstandard/default.md`
 
 ## Hinweise für den Arbeitsrechner
 
-- Vorher klären, ob zusätzliche Tools installiert werden dürfen.
+- Vorher klären, ob zusätzliche Tools installiert und Agenten unbeaufsichtigt
+  (mit eng gefassten Freigaben) laufen dürfen.
 - `bd` sendet standardmäßig anonyme Nutzungsstatistiken (Befehlsnamen, Version,
   OS); abschalten mit `bd metrics off`.
 - Im Stealth-Modus bleiben die Daten lokal (eingebettete Dolt-Datenbank in
-  `.beads/`). Keine Geheimnisse, Zugangsdaten oder Kundendaten in Aufgaben.
-- Sicherung einzelner Repos bei Bedarf mit `bd export`.
+  `.beads/`). Keine Geheimnisse, Zugangsdaten oder Kundendaten in Bons.
 - Kein Agent pusht oder öffnet PRs ohne deine ausdrückliche Anweisung.
+
+*Der Name ist eine Verbeugung vor dem Gericht und – zugegeben – vor dem Film über
+die Ratte, die beweist, dass jeder kochen kann. Mit dem Film hat das Projekt
+sonst nichts zu tun.*

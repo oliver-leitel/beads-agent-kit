@@ -1,0 +1,456 @@
+#!/usr/bin/env python3
+"""kueche: the kitchen around beads (ratatouille).
+
+  kueche briefing [--seit DATUM]   Daily: served since the last working day, on the stove, waiting
+  kueche woche [--seit DATUM]      weekly review by repo and dish (epic)
+  kueche bon "Text" [-r REPO] [-p 1] [--ticket ABC-1]
+                                   quick capture, by default into the planning repo
+  kueche kochen <id> [--max MIN]   let the Koch cook one bon (Copilot CLI / Claude Code, headless)
+  kueche abschmecken <id>          let the Abschmecker review one bon (headless, no edits)
+  kueche warten [--max MIN]        wait for the running Koch/Abschmecker and report
+  kueche status                    what is cooking right now / what was last
+  kueche anrichten <id>            PR title and description from a bon or dish
+  kueche hausstandard [REPO]       Definition of Done for a repo
+  kueche bonleiste [...]           start the board (same options as 'bonleiste')
+  kueche check                     check the installation and the repo list
+
+Reads ~/.config/ratatouille/{repos,config,hausstandard/}. Writes only via 'bon'
+(one new bead) and via the agents started by 'kochen' / 'abschmecken'.
+Only one Koch or Abschmecker runs at a time.
+"""
+import argparse
+import datetime as dt
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from kitlib import (REPOS_FILE, ROLES, SETTINGS_FILE, STANDARD_DIR, STATE_DIR, bd,  # noqa: E402
+                    find_issue, last_workday, planning_repo, read_repos, settings,
+                    standard_for, ticket_link)
+
+WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+_REPOS = None
+
+
+def de_date(d):
+    return f"{WEEKDAYS[d.weekday()]} {d:%d.%m.}"
+
+
+def repos_with_beads():
+    global _REPOS
+    if _REPOS is not None:
+        return _REPOS
+    out = []
+    for repo, planning in read_repos():
+        if (repo / ".beads").is_dir():
+            out.append((repo, planning))
+        else:
+            print(f"<!-- übersprungen: {repo} (kein .beads/) -->", file=sys.stderr)
+    _REPOS = out
+    return out
+
+
+def since_arg(value, default):
+    return dt.date.fromisoformat(value) if value else default
+
+
+def ref_suffix(i):
+    ref = i.get("external_ref")
+    return f" [{ref}]" if ref else ""
+
+
+def plain_reason(i, sep):
+    reason = (i.get("close_reason") or "").strip()
+    return "" if reason.lower() in ("", "closed", "done") else f"{sep}{reason.splitlines()[0]}"
+
+
+def closed_since(repo, since):
+    issues = bd(repo, "list", "--all", "--limit", "0", "--closed-after", since.isoformat())
+    return [i for i in issues if i.get("status") == "closed"
+            and i.get("issue_type") not in ("molecule", "wisp")]
+
+
+# --- briefing, woche, bon, anrichten, hausstandard ---------------------------
+
+def cmd_briefing(a):
+    since = since_arg(a.seit, last_workday())
+    done, doing, blocked, nxt = [], [], [], []
+    for repo, _ in repos_with_beads():
+        name = repo.name
+        for i in closed_since(repo, since):
+            done.append(f"- {i['title']}{ref_suffix(i)} ({name}, {i['id']})")
+        for i in bd(repo, "list", "--status", "in_progress", "--limit", "0"):
+            doing.append(f"- {i['title']}{ref_suffix(i)} ({name}, {i['id']})")
+        for i in bd(repo, "blocked"):
+            by = ", ".join(i.get("blocked_by") or []) or "?"
+            blocked.append(f"- {i['title']}{ref_suffix(i)} ({name}, {i['id']}) wartet auf {by}")
+        for i in bd(repo, "ready", "--limit", "3"):
+            nxt.append(f"- {i['title']}{ref_suffix(i)} ({name}, {i['id']}, P{i.get('priority', 2)})")
+    lines = [f"## Briefing {dt.date.today():%d.%m.%Y}", ""]
+    lines += [f"**Serviert seit {de_date(since)}**"] + (done or ["- (nichts)"]) + [""]
+    lines += ["**Am Herd**"] + (doing or ["- (nichts)"]) + [""]
+    if not doing:
+        lines += ["**Als Nächstes bereit**"] + (nxt[:5] or ["- (nichts)"]) + [""]
+    lines += ["**Wartet**"] + (blocked or ["- nichts"])
+    print("\n".join(lines))
+
+
+def cmd_woche(a):
+    today = dt.date.today()
+    since = since_arg(a.seit, today - dt.timedelta(days=today.weekday()))
+    lines = [f"## Wochenrückblick seit {since:%d.%m.%Y}", ""]
+    total = 0
+    for repo, _ in repos_with_beads():
+        items = closed_since(repo, since)
+        if not items:
+            continue
+        titles = {i["id"]: i["title"] for i in bd(repo, "list", "--all", "--limit", "0")}
+        groups = {}
+        for i in items:
+            if i.get("issue_type") != "epic":
+                groups.setdefault(i.get("parent") or "", []).append(i)
+        lines.append(f"### {repo.name}")
+        for e in (i for i in items if i.get("issue_type") == "epic"):
+            lines.append(f"- **Fertig: {e['title']}**{ref_suffix(e)} ({e['id']})")
+        for parent, group in sorted(groups.items()):
+            if parent:
+                lines.append(f"- {titles.get(parent, parent)}:")
+            for i in group:
+                lines.append(f"{'  ' if parent else ''}- {i['title']}{ref_suffix(i)}{plain_reason(i, ' – ')}")
+        lines.append("")
+        total += len(items)
+    lines.append(f"Insgesamt {total} serviert." if total else "Diese Woche noch nichts serviert.")
+    print("\n".join(lines))
+
+
+def cmd_bon(a):
+    repo = Path(os.path.expanduser(a.repo)) if a.repo else (planning_repo() or Path.cwd())
+    if not (repo / ".beads").is_dir():
+        sys.exit(f"{repo} hat kein .beads/ (planning: in {REPOS_FILE} setzen oder -r REPO)")
+    text = " ".join(a.text).strip()
+    if not text:
+        sys.exit("Text fehlt")
+    new_id = bd(repo, "q", text, "-p", str(a.p), json_out=False)
+    if a.ticket:
+        bd(repo, "update", new_id, "--external-ref", a.ticket, json_out=False)
+    print(f"{new_id}  {text}  ({repo.name})")
+
+
+def cmd_anrichten(a):
+    repo, issue = find_issue(a.id)
+    if issue is None:
+        sys.exit(f"{a.id} in keinem Repo der Liste gefunden")
+    ref = issue.get("external_ref") or ""
+    title = f"{ref}: {issue['title']}" if ref else issue["title"]
+    body = []
+    desc = (issue.get("description") or "").strip()
+    if desc:
+        body += ["## Worum es geht", desc.split("\n\n")[0].strip(), ""]
+    kids = [k for k in bd(repo, "list", "--all", "--limit", "0", "--parent", a.id)
+            if k.get("issue_type") not in ("molecule", "wisp")]
+    changes = [f"- [{'x' if k.get('status') == 'closed' else ' '}] {k['title']}{plain_reason(k, ': ')}"
+               for k in kids or [issue]]
+    body += ["## Änderungen"] + changes + [""]
+    acc = (issue.get("acceptance_criteria") or "").strip()
+    if acc:
+        body += ["## Prüfung / Akzeptanzkriterien", acc, ""]
+    if ref:
+        body += [f"Ticket: {ticket_link(ref) or ref}", ""]
+    print(f"Titel: {title}\n")
+    print("\n".join(body).rstrip())
+
+
+def git_top(path):
+    top = subprocess.run(["git", "-C", str(path), "rev-parse", "--show-toplevel"],
+                         capture_output=True, text=True)
+    return Path(top.stdout.strip()) if top.returncode == 0 else Path(path)
+
+
+def cmd_hausstandard(a):
+    repo = git_top(Path(os.path.expanduser(a.repo)) if a.repo else Path.cwd())
+    f, text = standard_for(repo)
+    if not f:
+        sys.exit(f"Kein Hausstandard: {STANDARD_DIR}/{repo.name}.md oder {STANDARD_DIR}/default.md anlegen")
+    print(f"<!-- {f} -->")
+    print(text.rstrip())
+
+
+# --- kochen / abschmecken: one headless agent at a time ----------------------
+
+CURRENT = STATE_DIR / "aktuell.json"
+LAST = STATE_DIR / "zuletzt.json"
+
+COPILOT_DEFAULTS = {
+    "koch": ("write, shell", "shell(git push), shell(gh)"),
+    "abschmecker": ("shell", "write, shell(git push), shell(git commit), shell(gh)"),
+}
+CLAUDE_DEFAULTS = {
+    "koch": ("Bash Read Edit Write Grep Glob", "Bash(git push:*) Bash(gh:*)"),
+    "abschmecker": ("Bash Read Grep Glob", "Edit Write Bash(git push:*) Bash(git commit:*) Bash(gh:*)"),
+}
+PROMPTS = {
+    "koch": "Bearbeite den Bon {id} im Repo {repo} (du bist der Koch). Halte dich an deine "
+            "Anweisungen und den Hausstandard; am Ende Kurzbericht.",
+    "abschmecker": "Schmecke den Bon {id} im Repo {repo} ab (Review, du bist der Abschmecker). "
+                   "Halte dich an deine Anweisungen; am Ende Urteil und Kurzbericht.",
+}
+
+
+def runner_name(cfg):
+    r = cfg.get("runner", "").strip().lower()
+    if r in ("copilot", "claude"):
+        return r
+    if shutil.which("copilot"):
+        return "copilot"
+    if shutil.which("claude"):
+        return "claude"
+    sys.exit("Weder 'copilot' (Copilot CLI) noch 'claude' (Claude Code) gefunden; runner= in der config setzen.")
+
+
+def agent_command(role, issue_id, repo, cfg):
+    runner = runner_name(cfg)
+    prompt = PROMPTS[role].format(id=issue_id, repo=repo)
+    if runner == "copilot":
+        allow, deny = COPILOT_DEFAULTS[role]
+        cmd = ["copilot", "-p", prompt, "--agent", role, "-s", "--no-ask-user",
+               "--allow-tool", cfg.get(f"copilot.allow.{role}", allow),
+               "--deny-tool", cfg.get(f"copilot.deny.{role}", deny)]
+        model = cfg.get(f"model.{role}", "")
+    else:
+        allow, deny = CLAUDE_DEFAULTS[role]
+        cmd = ["claude", "-p", prompt, "--agent", role, "--permission-mode", "acceptEdits",
+               "--allowedTools", *cfg.get(f"claude.allow.{role}", allow).split(),
+               "--disallowedTools", *cfg.get(f"claude.deny.{role}", deny).split()]
+        model = cfg.get(f"claude.model.{role}", "")
+    if model and model != "inherit":
+        cmd += ["--model", model]
+    return runner, cmd
+
+
+def alive(state):
+    return state and not Path(state["exit_file"]).exists() and (
+        time.time() - state["started"] < (int(state.get("timeout_min", 90)) + 5) * 60)
+
+
+def load_state(path):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+
+
+def start(role, a):
+    cfg = settings()
+    cur = load_state(CURRENT)
+    if alive(cur):
+        sys.exit(f"Am Herd steht schon: {cur['role']} {cur['id']} (seit {cur['started_h']}). "
+                 "Erst 'kueche warten'.")
+    repo, issue = find_issue(a.id)
+    if issue is None:
+        sys.exit(f"{a.id} in keinem Repo der Liste gefunden")
+    if role == "koch" and issue.get("status") == "closed":
+        sys.exit(f"{a.id} ist schon geschlossen")
+    runner, cmd = agent_command(role, a.id, repo, cfg)
+    timeout_min = int(cfg.get("timeout_min", "90") or 90)
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    run_dir = STATE_DIR / "laeufe" / f"{stamp}-{role}-{a.id}"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    log, exit_file = run_dir / "protokoll.log", run_dir / "exit"
+    tmo = f"timeout {timeout_min * 60} " if shutil.which("timeout") else ""
+    script = run_dir / "run.sh"
+    env_lines = "".join(f"export {k}={shlex.quote(os.environ[k])}\n"
+                        for k in ("PATH", "HOME", "LANG", "BEADS_DIR", "RATATOUILLE_CONFIG",
+                                  "COPILOT_MODEL", "GH_HOST") if k in os.environ)
+    script.write_text("#!/usr/bin/env bash\n" + env_lines +
+                      f"cd {shlex.quote(str(repo))} || exit 1\n"
+                      f"echo '== {role} {a.id} ({runner}) gestartet '$(date '+%F %T')\n"
+                      f"{tmo}{shlex.join(cmd)} < /dev/null 2>&1\n"
+                      f"rc=$?\necho \"== Ende: $rc $(date '+%F %T')\"\necho $rc > {shlex.quote(str(exit_file))}\n")
+    script.chmod(0o700)
+    wrapped = f"bash {shlex.quote(str(script))} 2>&1 | tee {shlex.quote(str(log))}"
+    where = "Hintergrund"
+    use_tmux = shutil.which("tmux") and cfg.get("tmux", "ja").lower() not in ("nein", "no", "0", "false")
+    if use_tmux:
+        name = f"{role}-{a.id}"[:30]
+        has = subprocess.run(["tmux", "has-session", "-t", "kueche"], capture_output=True).returncode == 0
+        tcmd = (["tmux", "new-window", "-d", "-t", "kueche:", "-n", name, wrapped] if has else
+                ["tmux", "new-session", "-d", "-s", "kueche", "-n", name, wrapped])
+        if subprocess.run(tcmd, capture_output=True).returncode == 0:
+            where = "tmux (zuschauen: tmux attach -t kueche)"
+        else:
+            use_tmux = False
+    if not use_tmux:
+        with open(os.devnull, "rb") as devnull:
+            subprocess.Popen(["bash", "-c", wrapped], stdin=devnull, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+    state = {"role": role, "id": a.id, "repo": str(repo), "runner": runner, "log": str(log),
+             "exit_file": str(exit_file), "started": time.time(), "timeout_min": timeout_min,
+             "started_h": dt.datetime.now().strftime("%H:%M")}
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    CURRENT.write_text(json.dumps(state))
+    who = "Der Koch kocht" if role == "koch" else "Der Abschmecker probiert"
+    print(f"{who} {a.id} – {issue['title']} ({repo.name}, {runner}, {where})")
+    wait(a.max)
+
+
+def wait(max_min):
+    state = load_state(CURRENT)
+    if not state:
+        last = load_state(LAST)
+        if last:
+            report(last)
+        else:
+            print("Es kocht gerade niemand.")
+        return
+    deadline = time.time() + max_min * 60
+    while not Path(state["exit_file"]).exists():
+        if time.time() > deadline:
+            mins = int((time.time() - state["started"]) / 60)
+            print(f"Läuft noch ({state['role']} {state['id']}, seit {mins} min). "
+                  f"Weiter warten: kueche warten   Protokoll: {state['log']}")
+            return
+        if not alive(state):
+            print(f"Keine Rückmeldung mehr (Zeitlimit überschritten?). Protokoll: {state['log']}")
+            break
+        time.sleep(5)
+    CURRENT.unlink(missing_ok=True)
+    LAST.write_text(json.dumps(state))
+    report(state)
+
+
+def report(state):
+    rc = Path(state["exit_file"]).read_text().strip() if Path(state["exit_file"]).exists() else "?"
+    mins = int((Path(state["exit_file"]).stat().st_mtime - state["started"]) / 60) \
+        if Path(state["exit_file"]).exists() else "?"
+    print(f"Fertig: {state['role']} {state['id']}, Exit {rc}, {mins} min, Protokoll: {state['log']}")
+    try:
+        res = bd(state["repo"], "show", state["id"])
+        issue = res[0] if isinstance(res, list) else res
+        print(f"Bon-Status: {issue.get('status')}"
+              + (f" – {issue.get('close_reason')}" if issue.get("close_reason") else ""))
+        notes = (issue.get("notes") or "").strip().splitlines()
+        if notes:
+            print("Letzte Notizen:\n  " + "\n  ".join(notes[-12:]))
+    except RuntimeError as e:
+        print(f"bd: {e}")
+    if rc != "0":
+        try:
+            tail = Path(state["log"]).read_text(errors="replace").splitlines()[-15:]
+            print("Ende des Protokolls:\n  " + "\n  ".join(tail))
+        except OSError:
+            pass
+
+
+def cmd_status(_a):
+    cur = load_state(CURRENT)
+    if cur and alive(cur):
+        mins = int((time.time() - cur["started"]) / 60)
+        print(f"Am Herd: {cur['role']} {cur['id']} seit {mins} min ({cur['runner']}). Protokoll: {cur['log']}")
+    elif cur:
+        wait(0)
+    else:
+        last = load_state(LAST)
+        print("Es kocht gerade niemand." + (f" Zuletzt: {last['role']} {last['id']}." if last else ""))
+
+
+# --- bonleiste, check ---------------------------------------------------------
+
+def cmd_bonleiste(rest):
+    board = Path(__file__).resolve().parent / "bonleiste"
+    os.execv(sys.executable, [sys.executable, str(board), *rest])
+
+
+def cmd_check(_a):
+    ok = True
+
+    def line(good, text):
+        nonlocal ok
+        ok &= bool(good)
+        print(("ok      " if good else "FEHLT   ") + text)
+
+    bdpath = shutil.which("bd")
+    ver = subprocess.run(["bd", "--version"], capture_output=True, text=True).stdout.strip() if bdpath else ""
+    line(bdpath, f"bd: {ver or 'nicht gefunden'}")
+    if bdpath:
+        first = subprocess.run(["bd", "metrics"], capture_output=True, text=True).stdout.lower().split("\n", 1)[0]
+        print("ok      bd metrics: aus" if ("off" in first or "disabled" in first)
+              else "hinweis bd metrics: an (Firmenrechner: 'bd metrics off')")
+    line(sys.version_info >= (3, 8), f"python {sys.version.split()[0]}")
+    role = subprocess.run(["git", "config", "--global", "beads.role"], capture_output=True, text=True).stdout.strip()
+    line(role, f"git config --global beads.role = {role or '(nicht gesetzt)'}")
+    line(REPOS_FILE.exists(), f"Repo-Liste {REPOS_FILE}")
+    for repo, planning in read_repos():
+        tag = " (Planung)" if planning else ""
+        if not repo.exists():
+            line(False, f"  {repo}{tag}: Pfad fehlt")
+            continue
+        if not (repo / ".beads").is_dir():
+            line(False, f"  {repo}{tag}: kein .beads/ (bd init --stealth)")
+            continue
+        excl = repo / ".git" / "info" / "exclude"
+        stealth = excl.exists() and ".beads" in excl.read_text()
+        tracked = subprocess.run(["git", "-C", str(repo), "ls-files", ".beads"],
+                                 capture_output=True, text=True).stdout.strip()
+        note = " (.beads/ im Team-Repo eingecheckt)" if tracked else \
+            ("" if stealth else " (Hinweis: .beads/ nicht in .git/info/exclude)")
+        line(True, f"  {repo}{tag}{note}")
+    cfg = settings()
+    line(SETTINGS_FILE.exists(), f"Einstellungen {SETTINGS_FILE}")
+    for r in ROLES:
+        print(f"        Modell {r}: copilot={cfg.get('model.' + r) or '(Standard)'}, "
+              f"claude={cfg.get('claude.model.' + r) or '(Standard)'}")
+    print(f"        ticket_url: {cfg.get('ticket_url') or '(nicht gesetzt)'}")
+    runners = [n for n in ("copilot", "claude") if shutil.which(n)]
+    print(f"{'ok      ' if runners else 'hinweis '}kochen mit: {cfg.get('runner') or 'automatisch'}"
+          f" (gefunden: {', '.join(runners) or 'weder copilot noch claude'}), "
+          f"tmux: {'ja' if shutil.which('tmux') else 'nein (läuft im Hintergrund)'}")
+    line((STANDARD_DIR / "default.md").exists(), f"Hausstandard {STANDARD_DIR}/default.md")
+    for d, label, ext in ((Path.home() / ".copilot", "Copilot", ".agent.md"),
+                          (Path.home() / ".claude", "Claude Code", ".md")):
+        skill = (d / "skills" / "kueche" / "SKILL.md").exists()
+        agents = [n for n in ROLES if (d / "agents" / (n + ext)).exists()]
+        if skill or agents:
+            line(skill and len(agents) == 3,
+                 f"{label}: Skill {'ja' if skill else 'nein'}, Agents: {', '.join(agents) or 'keine'}")
+    for tool in ("kueche", "bonleiste"):
+        line(shutil.which(tool), f"{tool} im PATH")
+    sys.exit(0 if ok else 1)
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "bonleiste":
+        return cmd_bonleiste(sys.argv[2:])
+    ap = argparse.ArgumentParser(prog="kueche", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("briefing"); p.add_argument("--seit", help="YYYY-MM-DD"); p.set_defaults(f=cmd_briefing)
+    p = sub.add_parser("woche"); p.add_argument("--seit", help="YYYY-MM-DD"); p.set_defaults(f=cmd_woche)
+    p = sub.add_parser("bon")
+    p.add_argument("text", nargs="+"); p.add_argument("-r", "--repo"); p.add_argument("-p", type=int, default=2)
+    p.add_argument("--ticket", help="ticket key, e.g. ABC-123"); p.set_defaults(f=cmd_bon)
+    for name, role in (("kochen", "koch"), ("abschmecken", "abschmecker")):
+        p = sub.add_parser(name); p.add_argument("id")
+        p.add_argument("--max", type=float, default=10, help="minutes to wait before returning (default 10)")
+        p.set_defaults(f=lambda a, role=role: start(role, a))
+    p = sub.add_parser("warten"); p.add_argument("--max", type=float, default=10)
+    p.set_defaults(f=lambda a: wait(a.max))
+    p = sub.add_parser("status"); p.set_defaults(f=cmd_status)
+    p = sub.add_parser("anrichten"); p.add_argument("id"); p.set_defaults(f=cmd_anrichten)
+    p = sub.add_parser("hausstandard"); p.add_argument("repo", nargs="?"); p.set_defaults(f=cmd_hausstandard)
+    sub.add_parser("bonleiste", help="start the board")
+    p = sub.add_parser("check"); p.set_defaults(f=cmd_check)
+    a = ap.parse_args()
+    try:
+        a.f(a)
+    except RuntimeError as e:
+        sys.exit(f"bd: {e}")
+
+
+if __name__ == "__main__":
+    main()
