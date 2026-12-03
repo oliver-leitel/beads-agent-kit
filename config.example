@@ -1,0 +1,19 @@
+# beads-agent-kit settings: key=value, lines starting with # are comments.
+# After changing models run install.sh again (it regenerates the agents).
+
+# Models per Werkstatt role for GitHub Copilot, written exactly as in the model
+# picker, e.g. "Claude Sonnet 4.5 (copilot)". Empty = the model currently chosen.
+# Rule of thumb: Meister and Prüfer strong, Geselle fast/cheap.
+model.meister=
+model.geselle=
+model.pruefer=
+
+# Models for Claude Code agents: opus, sonnet, haiku or inherit. Empty = inherit.
+claude.model.meister=
+claude.model.geselle=
+claude.model.pruefer=
+
+# Link pattern for ticket references ({ref} is replaced), e.g.
+# ticket_url=https://jira.example.com/browse/{ref}
+# ticket_url=https://github.com/org/repo/issues/{ref}
+ticket_url=

@@ -1,6 +1,6 @@
 ---
 name: beads-workflow
-description: Personal task tracking with beads (bd) for coding agents, across one or several repositories. Use when the user wants to plan or break down work, asks "what's next" / "was steht an" / "Überblick", wants to pick up a task, plans work spanning several repos, or says "save context", "Kontext sichern", "handoff", "wrap up" or "pause". Also use at the start of a session in a repo that contains a .beads/ directory, and before ending a session in which code changed.
+description: Personal task tracking with beads (bd) for coding agents, across one or several repositories. Use when the user wants to plan or break down work, asks "what's next" / "was steht an" / "Überblick", wants to pick up a task, plans work spanning several repos, asks for a standup or weekly review, wants a PR description from a task, or says "save context", "Kontext sichern", "handoff", "wrap up" or "pause". Also use at the start of a session in a repo that contains a .beads/ directory, and before ending a session in which code changed.
 ---
 
 # Beads workflow
@@ -22,6 +22,13 @@ creating anything.
   continue: what, why, where in the code, how to verify.
 - Prefer `--append-notes` over `--notes` (the latter replaces existing notes).
 - Keep the user informed: after creating or closing beads, list the IDs and titles.
+- When work has a ticket (Jira, GitHub issue, ...), store its key on the bead:
+  `--external-ref ABC-123` (on `bd create` or `bd update`). The ticket system
+  stays the team's source of truth; beads are the personal breakdown below it.
+
+The kit also installs `werkstatt` (helpers below) and three agents: **meister**
+(plans, orchestrates, keeps a log), **geselle** (implements one bead) and
+**pruefer** (reviews). Without them, this skill alone covers the same flows.
 
 ## Flow 1: Plan and break down work
 
@@ -50,14 +57,18 @@ their own task (`-t spike` or `-t decision`) instead of guessing.
 1. `bd ready` lists unblocked work; choose the highest priority one, or the one
    the user names. Read it fully: `bd show <id>`.
 2. Claim it: `bd update <id> --claim`.
-3. Work on it. When you discover unrelated work or a bug on the way, do not
+3. Work on a feature branch `<ticket-or-bead-id>-<short-slug>` (create it if you
+   are on the default branch); commit messages start with the ticket key or
+   bead ID. Never push or open a PR unless the user asks. When you discover unrelated work or a bug on the way, do not
    switch tasks: capture it and continue.
    ```bash
    bd create -t bug -p 2 "Found: ..." -d "Where, how to reproduce" --deps discovered-from:<id>
    ```
 4. Record decisions as you make them (short, with the reason):
    `bd update <id> --append-notes "Decision: use X instead of Y because Z"`
-5. Before closing: run the project's tests/linters, check the acceptance criteria.
+5. Before closing: run the Definition of Done (`werkstatt dod` prints the
+   checklist for the current repo; otherwise the project's tests/linters) and
+   check every acceptance criterion.
 6. Close with a one-line summary: `bd close <id> -r "What was done, how verified"`.
 7. Run `bd ready` and tell the user what is next.
 
@@ -87,6 +98,25 @@ week) can continue without this chat.
    Check existing ones first with `bd memories <keyword>` to avoid duplicates.
 5. Report to the user: which bead holds the handoff, the next step, and
    uncommitted git changes if any.
+
+Save context proactively as well: after a bead is finished, after a decision,
+and before switching topics, append a short dated checkpoint (3 to 6 lines) to
+the bead you are working on. Do not wait for the user to ask.
+
+## Standup, weekly review, PR text
+
+- "Standup", "Daily", "was habe ich gestern gemacht": run `werkstatt standup`
+  (closed since the last working day, in progress, blockers, across all repos)
+  and turn it into two or three sentences if the user wants prose.
+- "Wochenrückblick", weekly report: `werkstatt woche` (optionally `--seit YYYY-MM-DD`).
+- PR description: `werkstatt pr <id>` (epic or bead: goal, changes from the
+  children, acceptance criteria, ticket link). Show it; do not open the PR
+  yourself unless asked.
+- Quick capture from anywhere: `werkstatt todo "Text" [--ticket ABC-1] [-p 1]`
+  goes into the planning repo (or `-r <repo>`).
+
+If `werkstatt` is not installed, use the equivalent bd commands
+(`bd list --all --closed-after <date>`, `bd list --status in_progress`, `bd blocked`).
 
 ## Several repositories
 
@@ -134,7 +164,8 @@ with an ID from another repo) are NOT resolved by bd; track them in text instead
 
 For a visual overview the user can run `beads-board` (installed by the kit): a
 read-only local page at http://127.0.0.1:8787 with all repos of the list, epics
-with progress and columns In Arbeit / Startbar / Blockiert / Erledigt. Suggest it
+with progress and columns In Arbeit / Startbar / Blockiert / Erledigt, views
+Alles / Heute / Diese Woche, and ticket links. Suggest it
 when the user wants to "see" the state; `beads-board --html <file>` writes a
 snapshot. Do not start it in the background without asking.
 
@@ -162,4 +193,8 @@ the latest handoff; mention it to the user in one or two lines. Consult
 | Close | `bd close <id> -r "..."` |
 | Memory | `bd remember "..."`, `bd memories [kw]`, `bd forget <key>` |
 | Other repo | `bd -C <path> <command>` |
+| Ticket key | `bd update <id> --external-ref ABC-123` |
+| Standup / week | `werkstatt standup`, `werkstatt woche` |
+| PR text / DoD | `werkstatt pr <id>`, `werkstatt dod` |
+| Quick capture | `werkstatt todo "..."` |
 | Full workflow help | `bd prime` |

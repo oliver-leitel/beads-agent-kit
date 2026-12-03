@@ -6,7 +6,8 @@
   beads-board --html out.html write a static snapshot and exit
   beads-board --repo PATH     use these repos instead of the repo list (repeatable)
 
-Reads ~/.config/beads-agent-kit/repos (same file as the beads-workflow skill).
+Reads ~/.config/beads-agent-kit/repos (same file as the beads-workflow skill) and
+ticket_url from ~/.config/beads-agent-kit/config for ticket links.
 Needs only Python 3.8+ and bd. Listens on 127.0.0.1 only; read-only.
 """
 import argparse
@@ -14,55 +15,24 @@ import concurrent.futures
 import datetime as dt
 import http.server
 import json
-import os
-import subprocess
 import sys
 import threading
 import time
 import webbrowser
 from pathlib import Path
 
-CONFIG = Path.home() / ".config" / "beads-agent-kit" / "repos"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from kitlib import REPOS_FILE, bd, parse_time, read_repos, settings, ticket_link  # noqa: E402
+
 DONE_DAYS = 14
 CACHE_SECONDS = 20
 
 
-def read_repos(cli_repos):
-    """Returns [(path, is_planning)] from --repo flags or the repo list."""
-    if cli_repos:
-        return [(Path(os.path.expanduser(r)), False) for r in cli_repos]
-    repos = []
-    if CONFIG.exists():
-        for line in CONFIG.read_text().splitlines():
-            line = line.split("#", 1)[0].strip()
-            if not line:
-                continue
-            planning = line.startswith("planning:")
-            if planning:
-                line = line[len("planning:"):].strip()
-            repos.append((Path(os.path.expanduser(line)), planning))
-    if not repos and (Path.cwd() / ".beads").is_dir():
-        repos.append((Path.cwd(), False))
-    return repos
-
-
 def bd_json(repo, *args):
-    r = subprocess.run(["bd", "-C", str(repo), *args, "--json"], capture_output=True,
-                       text=True, timeout=60, env={**os.environ, "BD_NON_INTERACTIVE": "1"})
-    if r.returncode != 0:
-        raise RuntimeError((r.stderr or r.stdout).strip().splitlines()[-1:] or ["bd failed"])
-    out = r.stdout.strip()
-    return json.loads(out[out.index("["):]) if "[" in out else []
+    return bd(repo, *args)
 
 
-def parse_time(s):
-    try:
-        return dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
-    except (AttributeError, ValueError):
-        return None
-
-
-def load_repo(repo, planning):
+def load_repo(repo, planning, cfg):
     entry = {"name": repo.name, "path": str(repo), "planning": planning, "error": None, "issues": []}
     if not (repo / ".beads").is_dir():
         entry["error"] = "kein .beads/ gefunden"
@@ -103,6 +73,8 @@ def load_repo(repo, planning):
             "updated": i.get("updated_at", ""), "closed": i.get("closed_at", ""),
             "description": i.get("description", ""), "acceptance": i.get("acceptance_criteria", ""),
             "notes": i.get("notes", ""), "close_reason": i.get("close_reason", ""), "deps": deps,
+            "ref": i.get("external_ref") or "", "ref_url": ticket_link(i.get("external_ref"), cfg),
+            "labels": i.get("labels") or [],
             "kids_total": len(kids), "kids_done": sum(k.get("status") == "closed" for k in kids),
         })
     return entry
@@ -115,8 +87,9 @@ class Data:
     def get(self):
         with self.lock:
             if self.cache is None or time.time() - self.at > CACHE_SECONDS:
+                cfg = settings()
                 with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
-                    repos = list(ex.map(lambda rp: load_repo(*rp), self.repos))
+                    repos = list(ex.map(lambda rp: load_repo(*rp, cfg), self.repos))
                 self.cache = {"generated": dt.datetime.now().strftime("%d.%m.%Y %H:%M"),
                               "done_days": DONE_DAYS, "repos": repos}
                 self.at = time.time()
@@ -172,7 +145,7 @@ def main():
     a = ap.parse_args()
     repos = read_repos(a.repo)
     if not repos:
-        sys.exit(f"Keine Repos: {CONFIG} anlegen oder --repo PATH angeben.")
+        sys.exit(f"Keine Repos: {REPOS_FILE} anlegen oder --repo PATH angeben.")
     data = Data(repos)
     if a.html:
         Path(a.html).write_text(page(data.get()), encoding="utf-8")

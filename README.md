@@ -1,120 +1,122 @@
-# beads-agent-kit
+# beads-agent-kit – die Werkstatt
 
-Persönlicher Aufgaben-Tracker für die Arbeit mit Coding-Agenten (GitHub Copilot,
-Claude Code u. a.) auf Basis von [beads](https://github.com/gastownhall/beads) (`bd`).
+Persönlicher Arbeitsablauf mit Coding-Agenten (GitHub Copilot, Claude Code u. a.)
+auf Basis von [beads](https://github.com/gastownhall/beads) (`bd`): planen,
+umsetzen, prüfen und Kontext sichern, ohne dass etwas im Chat verloren geht.
+Eine schlanke Variante von Gas Town: gleiche Arbeitsweise, aber nacheinander
+statt parallel, ohne Server und Hintergrunddienste.
 
-Der Agent plant Arbeit als Aufgaben mit Abhängigkeiten, holt sich mit `bd ready`
-den nächsten Schritt, hält Entscheidungen fest und sichert auf Zuruf den Kontext
-einer Session, damit eine neue Session (oder du selbst nächste Woche) nahtlos
-weitermachen kann.
+## Einrichten: vom Agenten erledigen lassen
 
-Inhalt:
+Im Chat mit einem beliebigen Agenten (Copilot, Claude Code):
 
-- `skills/beads-workflow/SKILL.md`: der Skill mit drei Abläufen
-  (planen und zerlegen, nächste Aufgabe bearbeiten, Kontext sichern)
-- `install.sh`: installiert den Skill als persönlichen Skill und legt die Repo-Liste an
-- `board/`: `beads-board`, lokale Übersicht aller Repos im Browser
-- `repos.example`: Vorlage für die Repo-Liste (mehrere Repos, zentrales Planungs-Repo)
+> Richte mir das beads-agent-kit ein: https://github.com/oliver-leitel/beads-agent-kit
+> – folge der Anleitung in SETUP.md.
 
-## Einrichtung auf einem neuen Rechner
-
-1. **beads installieren** (Go ab 1.24 vorausgesetzt; andere Wege siehe beads-README):
-   ```bash
-   go install github.com/steveyegge/beads/cmd/bd@latest
-   bd --version
-   ```
-2. **Kit holen und Skill installieren:**
-   ```bash
-   git clone git@github.com:oliver-leitel/beads-agent-kit.git ~/beads-agent-kit
-   ~/beads-agent-kit/install.sh            # nach ~/.copilot/skills
-   ~/beads-agent-kit/install.sh --claude   # zusätzlich ~/.claude/skills
-   ~/beads-agent-kit/install.sh --check    # Stand prüfen
-   ```
-   Updates: `git -C ~/beads-agent-kit pull && ~/beads-agent-kit/install.sh`
-3. **Pro Repo einmal einrichten**, persönlich und unsichtbar für das Team:
-   ```bash
-   cd <repo>
-   bd init --stealth          # .beads/ landet in .git/info/exclude, nichts wird committet
-   ```
-   Optional die Copilot-Integration von beads (CLI-Plugin und Repo-Anweisungen):
-   `bd setup copilot`. Achtung: Das schreibt Anweisungsdateien ins Repo. Im
-   Stealth-Betrieb diese Dateien nicht committen oder ebenfalls in
-   `.git/info/exclude` eintragen. Meist reicht der persönliche Skill allein.
-
-## Nutzung (Beispiele für den Chat mit dem Agenten)
-
-- "Plane das Feature X und zerlege es in Aufgaben."
-- "Was steht an?" bzw. "Nimm dir die nächste Aufgabe."
-- "Überblick" – was steht in allen Repos an?
-- "Plane das Release 2.4 über billing und web." (übergreifend)
-- "Kontext sichern" (vor Feierabend, bei langen Sessions, vor einem Themenwechsel)
-- In einer neuen Session: "Wo waren wir?" – der Agent liest den letzten Handoff.
-
-Selbst im Terminal:
+Der Agent prüft die Voraussetzungen, fragt nach deinen Repos, Modellen,
+Ticketsystem und Definition of Done, und richtet alles ein. Dasselbe gilt für
+Updates ("Aktualisiere das beads-agent-kit nach SETUP.md"). Von Hand:
 
 ```bash
-bd ready                 # startbare Aufgaben
-bd list --status in_progress
-bd show <id>             # Details, Notizen, Handoff
-bd q "Idee: ..."         # schnell etwas festhalten
-bd memories              # gespeicherte Erkenntnisse
+git clone git@github.com:oliver-leitel/beads-agent-kit.git ~/beads-agent-kit
+~/beads-agent-kit/install.sh            # Copilot
+~/beads-agent-kit/install.sh --claude   # zusätzlich Claude Code
+werkstatt doctor                        # Stand prüfen
 ```
 
-## Board: Überblick im Browser
+**Upgrade ist verlustfrei:** `install.sh` überschreibt nie deine Daten
+(`.beads/` in den Repos), die Repo-Liste, die Einstellungen oder die Definition
+of Done. Erneuert werden nur Skill, Agents und Werkzeuge; Agent-Dateien, die
+nicht vom Kit stammen, werden vorher als `.bak` gesichert.
+
+## Die Werkstatt: drei Rollen
+
+| Rolle | Was sie tut | Modell (Empfehlung) |
+|---|---|---|
+| **Meister** | plant mit dir im Dialog, zerlegt in Beads, gibt einzelne Aufgaben an den Gesellen, lässt prüfen, führt ein Logbuch und sichert eigenständig Kontext | stark |
+| **Geselle** | bearbeitet genau einen Bead mit frischem Kontext: Branch, Umsetzung, Definition of Done, lokaler Commit, Abschluss mit Handoff | schnell/günstig |
+| **Prüfer** | prüft Diff, Tests und Akzeptanzkriterien, ändert keinen Code, legt Nacharbeit als Beads an | stark |
+
+Immer nur ein Geselle gleichzeitig: passt zu Firmenlizenzen und hält den
+Überblick. Der Bead ist die Übergabe: Der Geselle braucht keine Chat-Historie.
+
+- **Copilot:** im Agent-Auswahlmenü `meister`, `geselle` oder `pruefer` wählen.
+  Für jede Geselle-Aufgabe einen neuen Chat ("Bearbeite billing-a1b").
+- **Claude Code:** `claude --agent meister`; der Meister ruft Geselle und Prüfer
+  selbst als Subagenten auf, nacheinander.
+
+Modelle stehen in `~/.config/beads-agent-kit/config` (`model.geselle=...`, Namen
+wie im Modell-Auswahlmenü); danach `install.sh` erneut ausführen.
+
+### Kontext sichern wie bei Gas Town
+
+Der Meister führt ein Logbuch-Bead im Planungs-Repo. Er schreibt ungefragt
+kurze Checkpoints (nach jeder erledigten oder geprüften Aufgabe, bei
+Entscheidungen, vor Themenwechseln, spätestens alle ~20 Minuten) und einen
+ausführlichen Handoff bei "Pause", "Feierabend" oder wenn der Kontext voll wird.
+In der nächsten Session liest er dort nach und sagt dir, wo ihr steht.
+Dauerhaftes Wissen landet per `bd remember` in den Memories.
+
+## Werkzeuge
 
 ```bash
-beads-board                 # öffnet http://127.0.0.1:8787, aktualisiert sich alle 30 s
-beads-board --port 9000
-beads-board --html stand.html   # Schnappschuss als Datei
-beads-board --repo ~/repos/x    # einzelne Repos statt der Repo-Liste
+werkstatt standup             # Daily: erledigt seit dem letzten Arbeitstag, in Arbeit, Blocker
+werkstatt woche               # Wochenrückblick nach Repo und Epic
+werkstatt todo "Idee …"       # schnell festhalten (Planungs-Repo), --ticket ABC-1, -p 1, -r <repo>
+werkstatt pr <id>             # PR-Titel und -Beschreibung aus Bead bzw. Epic
+werkstatt dod                 # Definition of Done für das aktuelle Repo
+werkstatt doctor              # Installation und Repos prüfen
+beads-board                   # Board im Browser (http://127.0.0.1:8787)
 ```
 
-Zeigt je Repo die Epics mit Fortschrittsbalken und die Aufgaben in den Spalten
-In Arbeit, Startbar, Blockiert und Erledigt (letzte 14 Tage); Klick auf eine Karte
-zeigt Beschreibung, Akzeptanzkriterien und Notizen bzw. Handoff. Filter nach Text
-und Repo, helles und dunkles Design. Braucht nur Python 3.8+ und `bd`, lauscht
-nur auf 127.0.0.1 und ändert nichts.
+**Board:** je Repo die Epics mit Fortschritt und die Spalten In Arbeit,
+Startbar, Blockiert, Erledigt; Ansichten Alles / Heute / Diese Woche; Klick zeigt
+Beschreibung, Akzeptanzkriterien und Handoff; Ticket-Schlüssel als Link.
+`beads-board --html stand.html` schreibt einen Schnappschuss. Nur Python 3.8+
+und `bd`, lauscht nur auf 127.0.0.1, ändert nichts.
+
+**Tickets:** Der Agent hängt den Ticket-Schlüssel an den Bead
+(`--external-ref ABC-123`); mit `ticket_url=https://jira.example.com/browse/{ref}`
+in der Config werden daraus Links. Jira bleibt die Wahrheit fürs Team, Beads
+ist deine persönliche Zerlegung darunter. Branches heißen `abc-123-kurzer-name`,
+Commits beginnen mit dem Schlüssel.
+
+**Definition of Done:** `~/.config/beads-agent-kit/dod/default.md`, pro Repo
+überschreibbar mit `dod/<repo-ordnername>.md` (konkrete Test-, Lint- und
+Build-Befehle). Der Geselle arbeitet sie vor dem Abschluss ab, der Prüfer
+kontrolliert sie.
 
 ## Ebenen und mehrere Repos
 
 Eine Beads-Datenbank gehört zu einem dauerhaften Ort, nicht zu einer Aufgabe:
-jedes Code-Repo (z. B. ein Microservice) hat seine eigene, die Aufgaben darin
-sind die einzelnen Beads.
+jedes Code-Repo hat seine eigene (`bd init --stealth`: lokal, nicht committet),
+dazu ein zentrales Planungs-Repo `~/arbeit` für Übergreifendes, Meetings,
+Reviews und Lernthemen. Die Repo-Liste `~/.config/beads-agent-kit/repos`:
 
-- **Pro Code-Repo:** `bd init --stealth` im jeweiligen Repo; der Agent findet
-  `.beads/` automatisch, `bd ready` zeigt nur die Aufgaben dieses Projekts.
-- **Zentrales Planungs-Repo** für alles Übergreifende (Release über mehrere
-  Services, Meeting-Folgen, Reviews, Lernthemen):
-  ```bash
-  mkdir -p ~/arbeit && cd ~/arbeit && git init -q && bd init --stealth -p arbeit
-  ```
-- **Repo-Liste** `~/.config/beads-agent-kit/repos` (legt `install.sh` als Vorlage an):
-  ```
-  planning: ~/arbeit
-  ~/repos/billing-service
-  ~/repos/web-frontend
-  ```
-  Damit kennt der Agent alle Repos und erreicht sie mit `bd -C <pfad> ...`.
+```
+planning: ~/arbeit
+~/repos/billing-service
+~/repos/web-frontend
+```
 
-Was der Skill damit macht:
+Übergreifende Arbeit: Sammel-Bead im Planungs-Repo, Teilaufgaben in den
+Code-Repos, gegenseitig per ID verlinkt (bd löst Abhängigkeiten zwischen Repos
+nicht auf; der Skill arbeitet deshalb mit Verweisen und `bd -C <pfad>`).
 
-- "Überblick" bzw. "Was steht überall an?": geht alle Repos durch und fasst
-  zusammen, was in Arbeit, startbar und blockiert ist.
-- Übergreifende Aufgabe: Sammel-Bead im Planungs-Repo, konkrete Teilaufgaben in
-  den Code-Repos, gegenseitig per ID verlinkt; vor dem Abschluss prüft der Agent
-  alle Teile.
+## Inhalt
 
-Hinweis: Abhängigkeiten zwischen Repos (`bd dep add` mit fremder ID) löst `bd`
-nicht auf, und die eingebaute Mehr-Repo-Funktion (`bd repo add`) übernimmt im
-Stealth-Modus keine Aufgaben. Deshalb arbeitet der Skill mit Verweisen und `bd -C`.
-
-Falls `bd` warnt, dass `beads.role` nicht gesetzt ist (kommt v. a. bei `bd -C` aus einem
-anderen Verzeichnis): einmal `git config --global beads.role maintainer`.
+- `SETUP.md`: Einrichtungs- und Update-Anleitung für einen Agenten
+- `skills/beads-workflow/SKILL.md`: der Skill (planen, umsetzen, Kontext sichern, mehrere Repos, Standup, PR)
+- `agents/`: Vorlagen für Meister, Geselle, Prüfer (werden pro Werkzeug gerendert)
+- `bin/`: `werkstatt`, `beads-board` (Python, nur Standardbibliothek)
+- `install.sh`, `repos.example`, `config.example`, `dod/default.md`
 
 ## Hinweise für den Arbeitsrechner
 
 - Vorher klären, ob zusätzliche Tools installiert werden dürfen.
-- Im Stealth-Modus bleiben die Daten lokal (eingebettete Dolt-Datenbank in `.beads/`).
-  Keine Geheimnisse, Zugangsdaten oder Kundendaten in Aufgaben schreiben.
-- Die Daten liegen nur auf dem Laptop: Wer Sicherung möchte, kann einzelne Repos
-  mit `bd export` sichern.
+- `bd` sendet standardmäßig anonyme Nutzungsstatistiken (Befehlsnamen, Version,
+  OS); abschalten mit `bd metrics off`.
+- Im Stealth-Modus bleiben die Daten lokal (eingebettete Dolt-Datenbank in
+  `.beads/`). Keine Geheimnisse, Zugangsdaten oder Kundendaten in Aufgaben.
+- Sicherung einzelner Repos bei Bedarf mit `bd export`.
+- Kein Agent pusht oder öffnet PRs ohne deine ausdrückliche Anweisung.
