@@ -130,6 +130,14 @@ with an ID from another repo) are NOT resolved by bd; track them in text instead
 5. Work that does not belong to any code repo (meeting follow-ups, reviews to
    do, learning topics) goes straight into the planning repo.
 
+### Board
+
+For a visual overview the user can run `beads-board` (installed by the kit): a
+read-only local page at http://127.0.0.1:8787 with all repos of the list, epics
+with progress and columns In Arbeit / Startbar / Blockiert / Erledigt. Suggest it
+when the user wants to "see" the state; `beads-board --html <file>` writes a
+snapshot. Do not start it in the background without asking.
+
 If the repo list is missing and the user asks for cross-repo work or an
 overview, offer to create it from the repos they name.
 

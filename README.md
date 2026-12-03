@@ -13,6 +13,7 @@ Inhalt:
 - `skills/beads-workflow/SKILL.md`: der Skill mit drei Abläufen
   (planen und zerlegen, nächste Aufgabe bearbeiten, Kontext sichern)
 - `install.sh`: installiert den Skill als persönlichen Skill und legt die Repo-Liste an
+- `board/`: `beads-board`, lokale Übersicht aller Repos im Browser
 - `repos.example`: Vorlage für die Repo-Liste (mehrere Repos, zentrales Planungs-Repo)
 
 ## Einrichtung auf einem neuen Rechner
@@ -58,6 +59,21 @@ bd show <id>             # Details, Notizen, Handoff
 bd q "Idee: ..."         # schnell etwas festhalten
 bd memories              # gespeicherte Erkenntnisse
 ```
+
+## Board: Überblick im Browser
+
+```bash
+beads-board                 # öffnet http://127.0.0.1:8787, aktualisiert sich alle 30 s
+beads-board --port 9000
+beads-board --html stand.html   # Schnappschuss als Datei
+beads-board --repo ~/repos/x    # einzelne Repos statt der Repo-Liste
+```
+
+Zeigt je Repo die Epics mit Fortschrittsbalken und die Aufgaben in den Spalten
+In Arbeit, Startbar, Blockiert und Erledigt (letzte 14 Tage); Klick auf eine Karte
+zeigt Beschreibung, Akzeptanzkriterien und Notizen bzw. Handoff. Filter nach Text
+und Repo, helles und dunkles Design. Braucht nur Python 3.8+ und `bd`, lauscht
+nur auf 127.0.0.1 und ändert nichts.
 
 ## Ebenen und mehrere Repos
 

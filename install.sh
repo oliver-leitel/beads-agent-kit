@@ -33,6 +33,18 @@ elif [ ! -f "$cfg" ]; then
   echo "created repo list template: $cfg (edit it)"
 fi
 
+board_dir="$HOME/.local/share/beads-agent-kit/board"
+if [ "$check" = 1 ]; then
+  [ -x "$HOME/.local/bin/beads-board" ] && echo "board: $HOME/.local/bin/beads-board" || echo "board: missing"
+else
+  mkdir -p "$board_dir" "$HOME/.local/bin"
+  cp "$here/board/beads-board" "$here/board/board.html" "$board_dir/"
+  chmod +x "$board_dir/beads-board"
+  ln -sf "$board_dir/beads-board" "$HOME/.local/bin/beads-board"
+  echo "installed: $HOME/.local/bin/beads-board"
+  case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "note: add ~/.local/bin to PATH" ;; esac
+fi
+
 for t in "${targets[@]}"; do
   dest="$t/beads-workflow"
   if [ "$check" = 1 ]; then
