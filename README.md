@@ -87,7 +87,7 @@ kueche kochen <id>         # Koch kocht einen Bon (headless), wartet bis zu 10 m
 kueche abschmecken <id>    # Abschmecker prüft einen Bon (headless, ohne Änderungen)
 kueche warten | status     # auf den laufenden Koch warten / was läuft gerade
 kueche stufe <bon> leicht|normal|schwer --warum "..."   # Modellstufe für den Koch (model.koch.leicht/.schwer in der config); bei Fehlschlag eine Stufe höher
-# Köche haben Namen (Remy, Linguini, ...; Liste: names.koch / names.abschmecker in der config)
+# Küchenchef heißt Remy; die Köche haben eigene Namen (Remy, Linguini, ...; Liste: names.koch / names.abschmecker in der config)
 kueche kosten [bon-id]      # Lauf-Journal: Läufe, Dauer, Modell pro Bon (keine Credits; die kennt nur die Abrechnung des Anbieters)
 kueche anrichten <id>      # PR-Titel und -Beschreibung aus Bon bzw. Gericht
 kueche hausstandard        # Definition of Done für das aktuelle Repo

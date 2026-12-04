@@ -96,7 +96,7 @@ class Data:
                 with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
                     repos = list(ex.map(lambda rp: load_repo(*rp, cfg), self.repos))
                 self.cache = {"generated": dt.datetime.now().strftime("%d.%m.%Y %H:%M"),
-                              "done_days": DONE_DAYS, "repos": repos}
+                              "done_days": DONE_DAYS, "chef": "Remy", "repos": repos}
                 self.at = time.time()
             return self.cache
 

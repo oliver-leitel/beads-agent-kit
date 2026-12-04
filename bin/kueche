@@ -222,7 +222,7 @@ PROMPTS = {
 
 
 NAMES = {
-    "koch": ["Remy", "Linguini", "Colette", "Django", "Emile", "Gusteau", "Alfredo", "Bernard"],
+    "koch": ["Linguini", "Colette", "Django", "Emile", "Gusteau", "Alfredo", "Bernard", "Mustafa"],
     "abschmecker": ["Ego", "Mabel", "Horst", "Larousse", "Pompidou", "Lalo"],
 }
 
