@@ -13,6 +13,11 @@ claude.model.kuechenchef=
 claude.model.koch=
 claude.model.abschmecker=
 
+# Names for the cooks (comma separated, used in rotation; empty = built-in list:
+# Remy, Linguini, Colette ... / Ego, Mabel, Horst ...). The same bon keeps its cook.
+names.koch=
+names.abschmecker=
+
 # Who cooks for 'kueche kochen' / 'kueche abschmecken': copilot or claude.
 # Empty = copilot if installed, otherwise claude.
 runner=

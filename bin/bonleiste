@@ -47,7 +47,7 @@ def load_repo(repo, planning, cfg):
     for r in journal_read():
         if r.get("repo") == str(repo):
             runs.setdefault(r.get("id"), []).append(
-                {k: r.get(k) for k in ("role", "model", "start", "seconds", "exit", "timeout")})
+                {k: r.get(k) for k in ("role", "name", "model", "start", "seconds", "exit", "timeout")})
     children = {}
     for i in issues:
         if i.get("parent"):

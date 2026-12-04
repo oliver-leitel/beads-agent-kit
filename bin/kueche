@@ -195,12 +195,37 @@ CLAUDE_DEFAULTS = {
     "koch": ("Bash Read Edit Write Grep Glob", "Bash(git push:*) Bash(gh:*)"),
     "abschmecker": ("Bash Read Grep Glob", "Edit Write Bash(git push:*) Bash(git commit:*) Bash(gh:*)"),
 }
+ROLES_DE = {"koch": "Koch", "abschmecker": "Abschmecker"}
 PROMPTS = {
     "koch": "Bearbeite den Bon {id} im Repo {repo} (du bist der Koch). Halte dich an deine "
             "Anweisungen und den Hausstandard; am Ende Kurzbericht.",
     "abschmecker": "Schmecke den Bon {id} im Repo {repo} ab (Review, du bist der Abschmecker). "
                    "Halte dich an deine Anweisungen; am Ende Urteil und Kurzbericht.",
 }
+
+
+NAMES = {
+    "koch": ["Remy", "Linguini", "Colette", "Django", "Emile", "Gusteau", "Alfredo", "Bernard"],
+    "abschmecker": ["Ego", "Mabel", "Horst", "Larousse", "Pompidou", "Lalo"],
+}
+
+
+def name_pool(role, cfg):
+    custom = [n.strip() for n in cfg.get(f"names.{role}", "").split(",") if n.strip()]
+    return custom or NAMES[role]
+
+
+def pick_name(role, bon_id, repo, cfg):
+    """Same bon + role keeps its name; otherwise the name unused the longest (never-used first)."""
+    pool = name_pool(role, cfg)
+    runs = [r for r in journal_read() if r.get("role") == role and r.get("name")]
+    for r in reversed(runs):
+        if r.get("id") == bon_id and r.get("repo") == str(repo) and r["name"] in pool:
+            return r["name"]
+    last_used = {}
+    for r in runs:  # journal is chronological
+        last_used[r["name"]] = r.get("start", "")
+    return min(pool, key=lambda n: (n in last_used, last_used.get(n, ""), pool.index(n)))
 
 
 def runner_name(cfg):
@@ -214,9 +239,11 @@ def runner_name(cfg):
     sys.exit("Weder 'copilot' (Copilot CLI) noch 'claude' (Claude Code) gefunden; runner= in der config setzen.")
 
 
-def agent_command(role, issue_id, repo, cfg):
+def agent_command(role, issue_id, repo, cfg, name):
     runner = runner_name(cfg)
-    prompt = PROMPTS[role].format(id=issue_id, repo=repo)
+    prompt = PROMPTS[role].format(id=issue_id, repo=repo) + (
+        f" Dein Name in dieser Küche: {name}. Unterschreibe Notizen und den Kurzbericht mit "
+        f"\"{ROLES_DE[role]} {name}\".")
     if runner == "copilot":
         allow, deny = COPILOT_DEFAULTS[role]
         cmd = ["copilot", "-p", prompt, "--agent", role, "-s", "--no-ask-user",
@@ -257,7 +284,8 @@ def start(role, a):
         sys.exit(f"{a.id} in keinem Repo der Liste gefunden")
     if role == "koch" and issue.get("status") == "closed":
         sys.exit(f"{a.id} ist schon geschlossen")
-    runner, cmd = agent_command(role, a.id, repo, cfg)
+    name = pick_name(role, a.id, repo, cfg)
+    runner, cmd = agent_command(role, a.id, repo, cfg, name)
     timeout_min = int(cfg.get("timeout_min", "90") or 90)
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     run_dir = STATE_DIR / "laeufe" / f"{stamp}-{role}-{a.id}"
@@ -267,21 +295,22 @@ def start(role, a):
     if exe:
         cmd[0] = exe
     env = {k: os.environ[k] for k in ENV_KEYS if k in os.environ}
+    env["BEADS_ACTOR"] = name  # bd: shows up as assignee when the agent claims the bon
     (run_dir / "lauf.json").write_text(json.dumps(
         {"cmd": cmd, "cwd": str(repo), "env": env, "timeout_s": timeout_min * 60,
-         "journal": {"id": a.id, "repo": str(repo), "role": role, "runner": runner,
+         "journal": {"id": a.id, "repo": str(repo), "role": role, "runner": runner, "name": name,
                      "model": cmd[cmd.index("--model") + 1] if "--model" in cmd else "(Standard)"},
-         "log": str(log), "exit": str(exit_file), "title": f"{role} {a.id} ({runner})"}))
+         "log": str(log), "exit": str(exit_file), "title": f"{ROLES_DE[role]} {name}, {a.id} ({runner})"}))
     me = str(Path(__file__).resolve())
     runner_cmd = [sys.executable, me, "_lauf", str(run_dir)]
     where = "Hintergrund"
     use_tmux = shutil.which("tmux") and cfg.get("tmux", "ja").lower() not in ("nein", "no", "0", "false")
     if use_tmux:
-        name = f"{role}-{a.id}"[:30]
+        win = f"{name}-{a.id}"[:30]
         wrapped = shlex.join(runner_cmd)
         has = subprocess.run(["tmux", "has-session", "-t", "kueche"], capture_output=True).returncode == 0
-        tcmd = (["tmux", "new-window", "-d", "-t", "kueche:", "-n", name, wrapped] if has else
-                ["tmux", "new-session", "-d", "-s", "kueche", "-n", name, wrapped])
+        tcmd = (["tmux", "new-window", "-d", "-t", "kueche:", "-n", win, wrapped] if has else
+                ["tmux", "new-session", "-d", "-s", "kueche", "-n", win, wrapped])
         if subprocess.run(tcmd, capture_output=True).returncode == 0:
             where = "tmux (zuschauen: tmux attach -t kueche)"
         else:
@@ -292,12 +321,12 @@ def start(role, a):
         subprocess.Popen(runner_cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL, **detach)
         where = f"Hintergrund (Protokoll: {log})"
-    state = {"role": role, "id": a.id, "repo": str(repo), "runner": runner, "log": str(log),
+    state = {"role": role, "name": name, "id": a.id, "repo": str(repo), "runner": runner, "log": str(log),
              "exit_file": str(exit_file), "started": time.time(), "timeout_min": timeout_min,
              "started_h": dt.datetime.now().strftime("%H:%M")}
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     CURRENT.write_text(json.dumps(state))
-    who = "Der Koch kocht" if role == "koch" else "Der Abschmecker probiert"
+    who = f"{ROLES_DE[role]} {name} kocht" if role == "koch" else f"{ROLES_DE[role]} {name} probiert"
     print(f"{who} {a.id} – {issue['title']} ({repo.name}, {runner}, {where})")
     wait(a.max)
 
@@ -377,7 +406,7 @@ def wait(max_min):
     while not Path(state["exit_file"]).exists():
         if time.time() > deadline:
             mins = int((time.time() - state["started"]) / 60)
-            print(f"Läuft noch ({state['role']} {state['id']}, seit {mins} min). "
+            print(f"Läuft noch ({state['role']} {state.get('name', '')} {state['id']}, seit {mins} min). "
                   f"Weiter warten: kueche warten   Protokoll: {state['log']}")
             return
         if not alive(state):
@@ -393,7 +422,7 @@ def report(state):
     rc = Path(state["exit_file"]).read_text().strip() if Path(state["exit_file"]).exists() else "?"
     mins = int((Path(state["exit_file"]).stat().st_mtime - state["started"]) / 60) \
         if Path(state["exit_file"]).exists() else "?"
-    print(f"Fertig: {state['role']} {state['id']}, Exit {rc}, {mins} min, Protokoll: {state['log']}")
+    print(f"Fertig: {state['role']} {state.get('name', '')} {state['id']}, Exit {rc}, {mins} min, Protokoll: {state['log']}")
     try:
         res = bd(state["repo"], "show", state["id"])
         issue = res[0] if isinstance(res, list) else res
@@ -433,7 +462,7 @@ def cmd_kosten(a):
         if a.id or a.detail:
             for r in rs:
                 flag = " ZEITLIMIT" if r.get("timeout") else (f" Exit {r['exit']}" if r.get("exit") else "")
-                print(f"    {r['start'].replace('T', ' ')}  {r['role']:<11} {r.get('model', ''):<14} "
+                print(f"    {r['start'].replace('T', ' ')}  {r['role']:<11} {r.get('name', ''):<9} {r.get('model', ''):<14} "
                       f"{fmt_dur(r.get('seconds', 0))}{flag}")
     print(f"Summe: {len(runs)} Läufe, {fmt_dur(sum(r.get('seconds', 0) for r in runs))}. "
           "Credits/Tokens stehen hier nicht: die kennt nur die Abrechnung des Anbieters.")
@@ -443,7 +472,7 @@ def cmd_status(_a):
     cur = load_state(CURRENT)
     if cur and alive(cur):
         mins = int((time.time() - cur["started"]) / 60)
-        print(f"Am Herd: {cur['role']} {cur['id']} seit {mins} min ({cur['runner']}). Protokoll: {cur['log']}")
+        print(f"Am Herd: {cur['role']} {cur.get('name', '')} {cur['id']} seit {mins} min ({cur['runner']}). Protokoll: {cur['log']}")
     elif cur:
         wait(0)
     else:

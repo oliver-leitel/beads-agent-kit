@@ -109,6 +109,7 @@
   .card .m { display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
              color: #6f6370; font-size: 12px; margin-top: 6px; }
   .id { font-family: var(--mono); font-size: 12px; }
+  .cook { font-weight: 700; color: var(--doing); }
   .prio { display: inline-flex; align-items: center; gap: 1px; font: 700 10px/1 var(--mono);
           border: 1.5px solid currentColor; border-radius: 3px; padding: 1px 4px; transform: rotate(-3deg); }
   .prio svg { width: 9px; height: 11px; fill: currentColor; stroke: none; }
@@ -252,6 +253,7 @@ function card(i, titles) {
   if (i.ref) m.append(refEl(i));
   if (i.type !== "task") m.append(el("span", null, i.type));
   if (i.parent && titles[i.parent] && i.column !== "done") m.append(el("span", "parent", "↑ " + short(titles[i.parent])));
+  if (i.assignee && i.column === "doing") m.append(el("span", "cook", "👨‍🍳 " + i.assignee));
   m.append(el("span", null, ago(i.column === "done" ? i.closed : i.updated)));
   c.append(m);
   c.onclick = () => show(i, titles);
@@ -278,7 +280,7 @@ function show(i, titles) {
     const dur = (s) => (s >= 60 ? Math.round(s / 60) + " min" : s + " s");
     b.append(el("h4", null, `Küchenläufe: ${i.runs.length}, ${dur(sec)} gesamt`));
     const pre = el("pre", null, i.runs.map((r) => `${(r.start || "").replace("T", " ").slice(0, 16)}  ` +
-      `${r.role.padEnd(11)} ${(r.model || "").padEnd(14)} ${dur(r.seconds || 0)}` +
+      `${r.role.padEnd(11)} ${(r.name || "").padEnd(9)} ${(r.model || "").padEnd(14)} ${dur(r.seconds || 0)}` +
       (r.timeout ? "  ZEITLIMIT" : r.exit ? `  Exit ${r.exit}` : "")).join("\n"));
     pre.style.fontFamily = "var(--mono)"; pre.style.fontSize = "12px";
     b.append(pre, el("div", "hint", "Nur Laufzeit und Modell. Credits kennt allein die Abrechnung des Anbieters."));
