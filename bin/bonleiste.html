@@ -13,7 +13,7 @@
     --head: #2a1f2d; --on-head: #faf6ee; --on-head-soft: #cdbfca;
     --doing: #b93c25; --ready: #b88a12; --blocked: #6c3f7a; --done: #3e6f47; --later: #3f7d99;
     --p0: #b93c25; --p1: #d9682b; --p2: #b88a12; --p3: #8b8290; --p4: #ada5b0;
-    --serif: "Domine", Georgia, "Times New Roman", serif;
+    --serif: "Domine", Georgia, Cambria, "Times New Roman", serif;
     --mono: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
@@ -94,21 +94,23 @@
                   mask: linear-gradient(#000 0 0) top / 100% calc(100% - 6px) no-repeat,
                         conic-gradient(from 135deg at top, #000 90deg, #0000 0) bottom / 10px 6px repeat-x;
           filter: drop-shadow(0 1px 1px rgba(40, 20, 30, .12));
-          transform: rotate(var(--tilt, 0deg)); transition: transform .15s ease; }
-  .card:nth-child(3n+1) { --tilt: -.5deg; } .card:nth-child(3n+2) { --tilt: .4deg; }
+          transform: rotate(var(--tilt, 0deg)); transition: transform .15s ease;
+          backface-visibility: hidden; -webkit-font-smoothing: antialiased; }
+  .card:nth-child(3n+1) { --tilt: -.3deg; } .card:nth-child(3n+2) { --tilt: .25deg; }
   .card:hover { --tilt: 0deg; transform: translateY(-1px); }
   .card::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 9px;
                  border-bottom: 1px dashed var(--paper-line); }
   @media (prefers-reduced-motion: reduce) { .card { transition: none; } }
-  .card .t { font-size: 13px; line-height: 1.35; }
+  .card .t { font: 700 17px/1.25 var(--serif); letter-spacing: .005em;
+            display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .col.done .card { padding: 6px 10px 12px; }
-  .col.done .card .t { font-size: 12px; color: #5d5360; }
+  .col.done .card .t { font-size: 14px; font-weight: 600; color: #5d5360; }
   .col.done .card .t::before { content: "✓ "; color: var(--done); font-weight: 700; }
   .col.blocked .card { background-image: repeating-linear-gradient(-45deg, transparent 0 10px, rgba(108, 63, 122, .05) 10px 20px); }
   .parent { white-space: nowrap; }
   .card .m { display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
-             color: #6f6370; font-size: 11px; margin-top: 5px; }
-  .id { font-family: var(--mono); font-size: 11px; }
+             color: #6f6370; font-size: 12px; margin-top: 6px; }
+  .id { font-family: var(--mono); font-size: 12px; }
   .prio { display: inline-flex; align-items: center; gap: 1px; font: 700 10px/1 var(--mono);
           border: 1.5px solid currentColor; border-radius: 3px; padding: 1px 4px; transform: rotate(-3deg); }
   .prio svg { width: 9px; height: 11px; fill: currentColor; stroke: none; }
@@ -246,7 +248,7 @@ function viewFilter(view) {
 
 function card(i, titles) {
   const c = el("div", "card");
-  c.append(el("div", "t", i.title));
+  const t = el("div", "t", i.title); t.title = i.title; c.append(t);
   const m = el("div", "m");
   m.append(prioEl(i.priority), el("span", "id", i.id));
   if (i.ref) m.append(refEl(i));
