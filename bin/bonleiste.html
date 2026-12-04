@@ -94,10 +94,8 @@
                   mask: linear-gradient(#000 0 0) top / 100% calc(100% - 6px) no-repeat,
                         conic-gradient(from 135deg at top, #000 90deg, #0000 0) bottom / 10px 6px repeat-x;
           filter: drop-shadow(0 1px 1px rgba(40, 20, 30, .12));
-          transform: rotate(var(--tilt, 0deg)); transition: transform .15s ease;
-          backface-visibility: hidden; -webkit-font-smoothing: antialiased; }
-  .card:nth-child(3n+1) { --tilt: -.3deg; } .card:nth-child(3n+2) { --tilt: .25deg; }
-  .card:hover { --tilt: 0deg; transform: translateY(-1px); }
+          transition: box-shadow .15s ease, filter .15s ease; }
+  .card:hover { filter: drop-shadow(0 2px 3px rgba(40, 20, 30, .22)); }
   .card::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: 9px;
                  border-bottom: 1px dashed var(--paper-line); }
   @media (prefers-reduced-motion: reduce) { .card { transition: none; } }
