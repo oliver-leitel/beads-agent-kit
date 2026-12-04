@@ -31,7 +31,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from kitlib import (REPOS_FILE, ROLES, SETTINGS_FILE, STANDARD_DIR, STATE_DIR, bd,  # noqa: E402
+from kitlib import (REPOS_FILE, ROLES, SETTINGS_FILE, STANDARD_DIR, STATE_DIR, bd, journal_add, journal_read,  # noqa: E402
                     find_issue, last_workday, planning_repo, read_repos, settings,
                     standard_for, ticket_link)
 
@@ -269,6 +269,8 @@ def start(role, a):
     env = {k: os.environ[k] for k in ENV_KEYS if k in os.environ}
     (run_dir / "lauf.json").write_text(json.dumps(
         {"cmd": cmd, "cwd": str(repo), "env": env, "timeout_s": timeout_min * 60,
+         "journal": {"id": a.id, "repo": str(repo), "role": role, "runner": runner,
+                     "model": cmd[cmd.index("--model") + 1] if "--model" in cmd else "(Standard)"},
          "log": str(log), "exit": str(exit_file), "title": f"{role} {a.id} ({runner})"}))
     me = str(Path(__file__).resolve())
     runner_cmd = [sys.executable, me, "_lauf", str(run_dir)]
@@ -320,6 +322,8 @@ def cmd_lauf(run_dir):
     os.environ.update(job["env"])  # tmux does not pass the caller's environment
     out = getattr(sys.stdout, "buffer", None)
     rc = 1
+    t0 = time.time()
+    timed_out = False
     with open(job["log"], "ab") as log:
         def say(text):
             data = text.encode("utf-8", "replace")
@@ -352,9 +356,12 @@ def cmd_lauf(run_dir):
             timer.cancel()
             if expired:
                 say(f"== Zeitlimit ({job['timeout_s'] // 60} min) erreicht, abgebrochen\n")
-                rc = 124
+                rc, timed_out = 124, True
         say(f"== Ende: {rc} {dt.datetime.now():%Y-%m-%d %H:%M:%S}\n")
     Path(job["exit"]).write_text(f"{rc}\n")
+    if job.get("journal"):
+        journal_add({**job["journal"], "start": dt.datetime.fromtimestamp(t0).isoformat(timespec="seconds"),
+                     "seconds": round(time.time() - t0), "exit": rc, "timeout": timed_out})
 
 
 def wait(max_min):
@@ -403,6 +410,33 @@ def report(state):
             print("Ende des Protokolls:\n  " + "\n  ".join(tail))
         except OSError:
             pass
+
+
+def fmt_dur(sec):
+    return f"{sec // 60} min" if sec >= 60 else f"{sec} s"
+
+
+def cmd_kosten(a):
+    """Run journal per bon: who cooked how often, with which model, for how long. No credit figures."""
+    runs = [r for r in journal_read() if not a.id or r.get("id") == a.id]
+    if a.seit:
+        runs = [r for r in runs if r.get("start", "") >= a.seit]
+    if not runs:
+        print("Keine Läufe im Journal." if not a.id else f"Keine Läufe für {a.id}.")
+        return
+    by = {}
+    for r in runs:
+        by.setdefault((r.get("repo", ""), r["id"]), []).append(r)
+    for (repo, bid), rs in sorted(by.items(), key=lambda kv: kv[1][0].get("start", "")):
+        total = sum(r.get("seconds", 0) for r in rs)
+        print(f"{bid} ({Path(repo).name}): {len(rs)} Läufe, {fmt_dur(total)} gesamt")
+        if a.id or a.detail:
+            for r in rs:
+                flag = " ZEITLIMIT" if r.get("timeout") else (f" Exit {r['exit']}" if r.get("exit") else "")
+                print(f"    {r['start'].replace('T', ' ')}  {r['role']:<11} {r.get('model', ''):<14} "
+                      f"{fmt_dur(r.get('seconds', 0))}{flag}")
+    print(f"Summe: {len(runs)} Läufe, {fmt_dur(sum(r.get('seconds', 0) for r in runs))}. "
+          "Credits/Tokens stehen hier nicht: die kennt nur die Abrechnung des Anbieters.")
 
 
 def cmd_status(_a):
@@ -501,6 +535,9 @@ def main():
     p = sub.add_parser("warten"); p.add_argument("--max", type=float, default=10)
     p.set_defaults(f=lambda a: wait(a.max))
     p = sub.add_parser("status"); p.set_defaults(f=cmd_status)
+    p = sub.add_parser("kosten", help="run journal per bon (runs, duration, model)")
+    p.add_argument("id", nargs="?"); p.add_argument("--seit", help="YYYY-MM-DD")
+    p.add_argument("--detail", action="store_true"); p.set_defaults(f=cmd_kosten)
     p = sub.add_parser("anrichten"); p.add_argument("id"); p.set_defaults(f=cmd_anrichten)
     p = sub.add_parser("hausstandard"); p.add_argument("repo", nargs="?"); p.set_defaults(f=cmd_hausstandard)
     sub.add_parser("bonleiste", help="start the board")

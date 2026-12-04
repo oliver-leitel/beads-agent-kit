@@ -21,7 +21,7 @@ import webbrowser
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from kitlib import REPOS_FILE, bd, parse_time, read_repos, settings, ticket_link  # noqa: E402
+from kitlib import REPOS_FILE, bd, journal_read, parse_time, read_repos, settings, ticket_link  # noqa: E402
 
 DONE_DAYS = 14
 CACHE_SECONDS = 20
@@ -43,6 +43,11 @@ def load_repo(repo, planning, cfg):
         entry["error"] = str(e)
         return entry
     cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=DONE_DAYS)
+    runs = {}
+    for r in journal_read():
+        if r.get("repo") == str(repo):
+            runs.setdefault(r.get("id"), []).append(
+                {k: r.get(k) for k in ("role", "model", "start", "seconds", "exit", "timeout")})
     children = {}
     for i in issues:
         if i.get("parent"):
@@ -74,6 +79,7 @@ def load_repo(repo, planning, cfg):
             "notes": i.get("notes", ""), "close_reason": i.get("close_reason", ""), "deps": deps,
             "ref": i.get("external_ref") or "", "ref_url": ticket_link(i.get("external_ref"), cfg),
             "labels": i.get("labels") or [],
+            "runs": runs.get(i["id"], []),
             "kids_total": len(kids), "kids_done": sum(k.get("status") == "closed" for k in kids),
         })
     return entry

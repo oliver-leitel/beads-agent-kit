@@ -114,3 +114,29 @@ def standard_for(repo):
         if f.exists():
             return f, f.read_text()
     return None, ""
+
+
+JOURNAL = STATE_DIR / "laeufe.jsonl"
+
+
+def journal_add(entry):
+    """Append one finished run (one JSON line). Never raises: bookkeeping must not break a run."""
+    try:
+        JOURNAL.parent.mkdir(parents=True, exist_ok=True)
+        with open(JOURNAL, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
+def journal_read():
+    runs = []
+    try:
+        for line in JOURNAL.read_text(encoding="utf-8").splitlines():
+            try:
+                runs.append(json.loads(line))
+            except ValueError:
+                continue
+    except OSError:
+        pass
+    return runs
