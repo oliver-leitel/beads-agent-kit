@@ -137,10 +137,27 @@ def cmd_bon(a):
     text = " ".join(a.text).strip()
     if not text:
         sys.exit("Text fehlt")
-    new_id = bd(repo, "q", text, "-p", str(a.p), json_out=False)
+    labels = ["-l", f"stufe:{a.stufe}"] if a.stufe else []
+    new_id = bd(repo, "q", text, "-p", str(a.p), *labels, json_out=False)
     if a.ticket:
         bd(repo, "update", new_id, "--external-ref", a.ticket, json_out=False)
     print(f"{new_id}  {text}  ({repo.name})")
+
+
+def cmd_stufe(a):
+    """Set the cook tier of a bon (label stufe:...) and record the reason in the bon."""
+    repo, issue = find_issue(a.id)
+    if issue is None:
+        sys.exit(f"{a.id} in keinem Repo der Liste gefunden")
+    old = [l for l in issue.get("labels") or [] if l.startswith("stufe:")]
+    args = ["update", a.id, "--add-label", f"stufe:{a.stufe}"]
+    for l in old:
+        if l != f"stufe:{a.stufe}":
+            args += ["--remove-label", l]
+    bd(repo, *args, json_out=False)
+    if a.warum:
+        bd(repo, "update", a.id, "--append-notes", f"Stufe {a.stufe} (Küchenchef): {a.warum}", json_out=False)
+    print(f"{a.id}: Stufe {a.stufe}")
 
 
 def cmd_anrichten(a):
@@ -228,6 +245,35 @@ def pick_name(role, bon_id, repo, cfg):
     return min(pool, key=lambda n: (n in last_used, last_used.get(n, ""), pool.index(n)))
 
 
+TIERS = ["leicht", "normal", "schwer"]
+
+
+def chosen_tier(issue, override=None):
+    if override:
+        return override
+    for l in issue.get("labels") or []:
+        if l.startswith("stufe:") and l[6:] in TIERS:
+            return l[6:]
+    return "normal"
+
+
+def effective_tier(role, tier, issue, bon_id, repo):
+    """Cooks move up one tier per failed attempt (error/timeout) or 'Nachwürzen' verdict, at most to 'schwer'."""
+    if role != "koch":
+        return tier, 0
+    fails = sum(1 for r in journal_read() if r.get("id") == bon_id and r.get("repo") == str(repo)
+                and r.get("role") == "koch" and (r.get("exit") or r.get("timeout")))
+    fails += (issue.get("notes") or "").count("Nachwürzen")
+    fails = min(fails, 2)
+    return TIERS[min(TIERS.index(tier) + fails, len(TIERS) - 1)], fails
+
+
+def tier_model(role, tier, runner, cfg):
+    """Model for role+tier; falls back to the role's plain model when the tier is not configured."""
+    base = f"model.{role}" if runner == "copilot" else f"claude.model.{role}"
+    return cfg.get(f"{base}.{tier}") or cfg.get(base, "")
+
+
 def runner_name(cfg):
     r = cfg.get("runner", "").strip().lower()
     if r in ("copilot", "claude"):
@@ -239,7 +285,7 @@ def runner_name(cfg):
     sys.exit("Weder 'copilot' (Copilot CLI) noch 'claude' (Claude Code) gefunden; runner= in der config setzen.")
 
 
-def agent_command(role, issue_id, repo, cfg, name):
+def agent_command(role, issue_id, repo, cfg, name, tier="normal"):
     runner = runner_name(cfg)
     prompt = PROMPTS[role].format(id=issue_id, repo=repo) + (
         f" Dein Name in dieser Küche: {name}. Unterschreibe Notizen und den Kurzbericht mit "
@@ -249,13 +295,13 @@ def agent_command(role, issue_id, repo, cfg, name):
         cmd = ["copilot", "-p", prompt, "--agent", role, "-s", "--no-ask-user",
                "--allow-tool", cfg.get(f"copilot.allow.{role}", allow),
                "--deny-tool", cfg.get(f"copilot.deny.{role}", deny)]
-        model = cfg.get(f"model.{role}", "")
+        model = tier_model(role, tier if role == "koch" else "normal", "copilot", cfg)
     else:
         allow, deny = CLAUDE_DEFAULTS[role]
         cmd = ["claude", "-p", prompt, "--agent", role, "--permission-mode", "acceptEdits",
                "--allowedTools", *cfg.get(f"claude.allow.{role}", allow).split(),
                "--disallowedTools", *cfg.get(f"claude.deny.{role}", deny).split()]
-        model = cfg.get(f"claude.model.{role}", "")
+        model = tier_model(role, tier if role == "koch" else "normal", "claude", cfg)
     if model and model != "inherit":
         cmd += ["--model", model]
     return runner, cmd
@@ -285,7 +331,8 @@ def start(role, a):
     if role == "koch" and issue.get("status") == "closed":
         sys.exit(f"{a.id} ist schon geschlossen")
     name = pick_name(role, a.id, repo, cfg)
-    runner, cmd = agent_command(role, a.id, repo, cfg, name)
+    tier, raised = effective_tier(role, chosen_tier(issue, getattr(a, "stufe", None)), issue, a.id, repo)
+    runner, cmd = agent_command(role, a.id, repo, cfg, name, tier)
     timeout_min = int(cfg.get("timeout_min", "90") or 90)
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     run_dir = STATE_DIR / "laeufe" / f"{stamp}-{role}-{a.id}"
@@ -298,7 +345,7 @@ def start(role, a):
     env["BEADS_ACTOR"] = name  # bd: shows up as assignee when the agent claims the bon
     (run_dir / "lauf.json").write_text(json.dumps(
         {"cmd": cmd, "cwd": str(repo), "env": env, "timeout_s": timeout_min * 60,
-         "journal": {"id": a.id, "repo": str(repo), "role": role, "runner": runner, "name": name,
+         "journal": {"id": a.id, "repo": str(repo), "role": role, "runner": runner, "name": name, "tier": tier if role == "koch" else "",
                      "model": cmd[cmd.index("--model") + 1] if "--model" in cmd else "(Standard)"},
          "log": str(log), "exit": str(exit_file), "title": f"{ROLES_DE[role]} {name}, {a.id} ({runner})"}))
     me = str(Path(__file__).resolve())
@@ -327,7 +374,8 @@ def start(role, a):
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     CURRENT.write_text(json.dumps(state))
     who = f"{ROLES_DE[role]} {name} kocht" if role == "koch" else f"{ROLES_DE[role]} {name} probiert"
-    print(f"{who} {a.id} – {issue['title']} ({repo.name}, {runner}, {where})")
+    tier_txt = (f", Stufe {tier}" + (f" (+{raised} nach Fehlschlag)" if raised else "")) if role == "koch" else ""
+    print(f"{who} {a.id} – {issue['title']} ({repo.name}, {runner}{tier_txt}, {where})")
     wait(a.max)
 
 
@@ -462,7 +510,7 @@ def cmd_kosten(a):
         if a.id or a.detail:
             for r in rs:
                 flag = " ZEITLIMIT" if r.get("timeout") else (f" Exit {r['exit']}" if r.get("exit") else "")
-                print(f"    {r['start'].replace('T', ' ')}  {r['role']:<11} {r.get('name', ''):<9} {r.get('model', ''):<14} "
+                print(f"    {r['start'].replace('T', ' ')}  {r['role']:<11} {r.get('name', ''):<9} {r.get('tier', ''):<7} {r.get('model', ''):<14} "
                       f"{fmt_dur(r.get('seconds', 0))}{flag}")
     print(f"Summe: {len(runs)} Läufe, {fmt_dur(sum(r.get('seconds', 0) for r in runs))}. "
           "Credits/Tokens stehen hier nicht: die kennt nur die Abrechnung des Anbieters.")
@@ -556,13 +604,18 @@ def main():
     p = sub.add_parser("woche"); p.add_argument("--seit", help="YYYY-MM-DD"); p.set_defaults(f=cmd_woche)
     p = sub.add_parser("bon")
     p.add_argument("text", nargs="+"); p.add_argument("-r", "--repo"); p.add_argument("-p", type=int, default=2)
-    p.add_argument("--ticket", help="ticket key, e.g. ABC-123"); p.set_defaults(f=cmd_bon)
+    p.add_argument("--ticket", help="ticket key, e.g. ABC-123")
+    p.add_argument("--stufe", choices=TIERS, help="cook tier: leicht, normal (default), schwer"); p.set_defaults(f=cmd_bon)
     for name, role in (("kochen", "koch"), ("abschmecken", "abschmecker")):
         p = sub.add_parser(name); p.add_argument("id")
         p.add_argument("--max", type=float, default=10, help="minutes to wait before returning (default 10)")
+        p.add_argument("--stufe", choices=TIERS, help="override the tier of the bon (koch only)")
         p.set_defaults(f=lambda a, role=role: start(role, a))
     p = sub.add_parser("warten"); p.add_argument("--max", type=float, default=10)
     p.set_defaults(f=lambda a: wait(a.max))
+    p = sub.add_parser("stufe", help="set the cook tier of a bon")
+    p.add_argument("id"); p.add_argument("stufe", choices=TIERS); p.add_argument("--warum", help="reason, goes into the bon")
+    p.set_defaults(f=cmd_stufe)
     p = sub.add_parser("status"); p.set_defaults(f=cmd_status)
     p = sub.add_parser("kosten", help="run journal per bon (runs, duration, model)")
     p.add_argument("id", nargs="?"); p.add_argument("--seit", help="YYYY-MM-DD")

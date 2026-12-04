@@ -74,6 +74,18 @@ approach hints, acceptance criteria, how to verify. Ticket key into
 `--external-ref` (e.g. `ABC-123`). Order with `bd dep add <later> <earlier>`.
 Show the plan (IDs, titles, order) and get a short OK before cooking larger plans.
 
+## Choose the cook's tier per bon (saves cost)
+
+Before cooking, rate each bon and record it: `kueche stufe <id> leicht|normal|schwer --warum "<one line>"`.
+- **leicht**: mechanical and well-bounded: rename, text/CSS/config change, one clear function,
+  adding a test for existing code, doc updates. Acceptance criteria are obvious.
+- **normal** (default when unset): ordinary feature or bug fix in a few files.
+- **schwer**: unclear cause, several modules, concurrency, migrations, security, public API changes.
+When unsure, pick normal, not leicht: a too weak cook costs a second run. If a cook fails or the
+Abschmecker answers "Nachwürzen", the next run goes up a tier by itself. Never lower the
+Abschmecker's model. After a few weeks, `kueche kosten --detail` shows whether leicht runs
+get sent back often; if so, rate more carefully.
+
 ## Cooking: let the brigade work
 
 1. `kueche kochen <id>` starts the Koch headless (Copilot CLI or Claude Code,

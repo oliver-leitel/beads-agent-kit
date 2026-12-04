@@ -8,6 +8,15 @@ model.kuechenchef=
 model.koch=
 model.abschmecker=
 
+# Tiers for the Koch: the Küchenchef rates each bon leicht / normal / schwer
+# ('kueche stufe <bon> leicht --warum ...'). Empty tier = falls back to model.koch.
+# A cook that fails (error, timeout, "Nachwürzen" verdict) is retried one tier higher.
+# The Abschmecker always uses model.abschmecker.
+model.koch.leicht=
+model.koch.schwer=
+claude.model.koch.leicht=
+claude.model.koch.schwer=
+
 # Models for Claude Code agents: opus, sonnet, haiku or inherit. Empty = inherit.
 claude.model.kuechenchef=
 claude.model.koch=
