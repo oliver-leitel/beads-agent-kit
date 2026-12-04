@@ -26,6 +26,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -262,22 +263,20 @@ def start(role, a):
     run_dir = STATE_DIR / "laeufe" / f"{stamp}-{role}-{a.id}"
     run_dir.mkdir(parents=True, exist_ok=True)
     log, exit_file = run_dir / "protokoll.log", run_dir / "exit"
-    tmo = f"timeout {timeout_min * 60} " if shutil.which("timeout") else ""
-    script = run_dir / "run.sh"
-    env_lines = "".join(f"export {k}={shlex.quote(os.environ[k])}\n"
-                        for k in ("PATH", "HOME", "LANG", "BEADS_DIR", "RATATOUILLE_CONFIG",
-                                  "COPILOT_MODEL", "GH_HOST") if k in os.environ)
-    script.write_text("#!/usr/bin/env bash\n" + env_lines +
-                      f"cd {shlex.quote(str(repo))} || exit 1\n"
-                      f"echo '== {role} {a.id} ({runner}) gestartet '$(date '+%F %T')\n"
-                      f"{tmo}{shlex.join(cmd)} < /dev/null 2>&1\n"
-                      f"rc=$?\necho \"== Ende: $rc $(date '+%F %T')\"\necho $rc > {shlex.quote(str(exit_file))}\n")
-    script.chmod(0o700)
-    wrapped = f"bash {shlex.quote(str(script))} 2>&1 | tee {shlex.quote(str(log))}"
+    exe = shutil.which(cmd[0])  # Windows: finds copilot.cmd / .exe via PATHEXT
+    if exe:
+        cmd[0] = exe
+    env = {k: os.environ[k] for k in ENV_KEYS if k in os.environ}
+    (run_dir / "lauf.json").write_text(json.dumps(
+        {"cmd": cmd, "cwd": str(repo), "env": env, "timeout_s": timeout_min * 60,
+         "log": str(log), "exit": str(exit_file), "title": f"{role} {a.id} ({runner})"}))
+    me = str(Path(__file__).resolve())
+    runner_cmd = [sys.executable, me, "_lauf", str(run_dir)]
     where = "Hintergrund"
     use_tmux = shutil.which("tmux") and cfg.get("tmux", "ja").lower() not in ("nein", "no", "0", "false")
     if use_tmux:
         name = f"{role}-{a.id}"[:30]
+        wrapped = shlex.join(runner_cmd)
         has = subprocess.run(["tmux", "has-session", "-t", "kueche"], capture_output=True).returncode == 0
         tcmd = (["tmux", "new-window", "-d", "-t", "kueche:", "-n", name, wrapped] if has else
                 ["tmux", "new-session", "-d", "-s", "kueche", "-n", name, wrapped])
@@ -286,9 +285,11 @@ def start(role, a):
         else:
             use_tmux = False
     if not use_tmux:
-        with open(os.devnull, "rb") as devnull:
-            subprocess.Popen(["bash", "-c", wrapped], stdin=devnull, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, start_new_session=True)
+        detach = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
+                  if os.name == "nt" else {"start_new_session": True})
+        subprocess.Popen(runner_cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, **detach)
+        where = f"Hintergrund (Protokoll: {log})"
     state = {"role": role, "id": a.id, "repo": str(repo), "runner": runner, "log": str(log),
              "exit_file": str(exit_file), "started": time.time(), "timeout_min": timeout_min,
              "started_h": dt.datetime.now().strftime("%H:%M")}
@@ -297,6 +298,63 @@ def start(role, a):
     who = "Der Koch kocht" if role == "koch" else "Der Abschmecker probiert"
     print(f"{who} {a.id} – {issue['title']} ({repo.name}, {runner}, {where})")
     wait(a.max)
+
+
+ENV_KEYS = ("PATH", "HOME", "LANG", "BEADS_DIR", "RATATOUILLE_CONFIG", "COPILOT_MODEL", "GH_HOST")
+
+
+def stop_tree(proc):
+    """End the agent and everything it started."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+    else:
+        try:
+            os.killpg(proc.pid, 9)
+        except OSError:
+            proc.kill()
+
+
+def cmd_lauf(run_dir):
+    """Internal: run one agent with time limit, log and exit code (no bash, date or timeout needed)."""
+    job = json.loads((Path(run_dir) / "lauf.json").read_text())
+    os.environ.update(job["env"])  # tmux does not pass the caller's environment
+    out = getattr(sys.stdout, "buffer", None)
+    rc = 1
+    with open(job["log"], "ab") as log:
+        def say(text):
+            data = text.encode("utf-8", "replace")
+            log.write(data); log.flush()
+            if out:
+                out.write(data); out.flush()
+        say(f"== {job['title']} gestartet {dt.datetime.now():%Y-%m-%d %H:%M:%S}\n")
+        try:
+            extra = {} if os.name == "nt" else {"start_new_session": True}
+            proc = subprocess.Popen(job["cmd"], cwd=job["cwd"], stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **extra)
+        except OSError as e:
+            say(f"== Start fehlgeschlagen: {e}\n")
+            proc = None
+        if proc:
+            expired = []
+
+            def expire():
+                expired.append(True)
+                stop_tree(proc)
+            timer = threading.Timer(job["timeout_s"], expire)
+            timer.daemon = True
+            timer.start()
+            for chunk in iter(lambda: proc.stdout.read1(4096) if hasattr(proc.stdout, "read1")
+                              else proc.stdout.read(4096), b""):
+                log.write(chunk); log.flush()
+                if out:
+                    out.write(chunk); out.flush()
+            rc = proc.wait()
+            timer.cancel()
+            if expired:
+                say(f"== Zeitlimit ({job['timeout_s'] // 60} min) erreicht, abgebrochen\n")
+                rc = 124
+        say(f"== Ende: {rc} {dt.datetime.now():%Y-%m-%d %H:%M:%S}\n")
+    Path(job["exit"]).write_text(f"{rc}\n")
 
 
 def wait(max_min):
@@ -424,6 +482,8 @@ def cmd_check(_a):
 
 
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "_lauf":
+        return cmd_lauf(sys.argv[2])
     if len(sys.argv) > 1 and sys.argv[1] == "bonleiste":
         return cmd_bonleiste(sys.argv[2:])
     ap = argparse.ArgumentParser(prog="kueche", description=__doc__,
